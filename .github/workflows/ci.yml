@@ -15,7 +15,12 @@ concurrency:
 permissions:
   contents: read
 
+# Azure identifiers (not secrets: access is limited by the trust rule on the app registration, which only accepts this
+# repository's 'production' environment). Override with repository variables of the same names if they ever change.
 env:
+  AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID || '241f4de4-f9e1-41fa-8500-2d0fbdab048c' }}
+  AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID || 'bc41d80d-9489-4b14-942d-bd1b32813e34' }}
+  AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID || '074f4baf-4066-4baf-bcd8-1c2bf23c96d5' }}
   DATABASE_URL: postgresql://itsm:itsm@localhost:5432/itsm
   DIRECT_URL: postgresql://itsm:itsm@localhost:5432/itsm
   JWT_ACCESS_SECRET: ci-access-secret
@@ -183,11 +188,10 @@ jobs:
       - run: bash scripts/docker-smoke.sh
 
   # 8. Deploy to Azure. Only on pushes to main, only after every stage above passed, one at a time.
-  #    Needs the one-time Azure setup (scripts/azure-deploy-identity.sh) and the repository variables
-  #    AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID. Until then the job below this one explains what is missing.
+  #    Signs in with passwordless OIDC as the "snow-itsm-github-deploy" identity (see docs/DEPLOYMENT.md).
   deploy:
     name: Deploy to Azure
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AZURE_CLIENT_ID != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [quality, security, api-e2e, ui-e2e, perf-smoke, build, docker]
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -225,9 +229,9 @@ jobs:
         with:
           package: release/snow-itsm.zip
           expected-sha: ${{ github.sha }}
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
 
   # 9. Verify the live site from the outside: right version, security headers, and the read-only smoke journeys
   verify:
@@ -262,12 +266,3 @@ jobs:
             e2e/playwright-report
             e2e/test-results
           retention-days: 7
-
-  deploy-setup-needed:
-    name: Deploy (not configured yet)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AZURE_CLIENT_ID == ''
-    needs: [quality, security, api-e2e, ui-e2e, perf-smoke, build, docker]
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          echo "::notice title=Deploy stage is ready but not connected to Azure::All checks passed and a release package was built, but nothing was deployed. Run scripts/azure-deploy-identity.sh once, then add the repository variables AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID it prints. See docs/DEPLOYMENT.md."

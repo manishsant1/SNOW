@@ -24,16 +24,16 @@ never deploy.
 
 ## One-time setup
 
-1. **Let GitHub deploy to Azure** (passwordless). Run once, signed in with `az login` as a subscription owner:
-   `bash scripts/azure-deploy-identity.sh`. It creates an app registration trusted *only* for this repository's `production`
-   environment and grants it the **Website Contributor** role on the one web app, nothing else. It prints three IDs.
-2. **Add them as repository variables** (Settings > Secrets and variables > Actions > Variables):
-   `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`. They are identifiers, not secrets. Until they exist the
-   pipeline still builds and verifies everything and prints a notice instead of deploying.
-3. *(Recommended)* **Approval gate**: Settings > Environments > `production` > Required reviewers. Deploys then wait for a click.
-4. *(Optional)* **Automatic migrations**: add the secret `DATABASE_DIRECT_URL` (the non-pooled database URL). Without it, apply
+1. **GitHub can deploy to Azure (done).** `scripts/azure-deploy-identity.sh` created the app registration
+   `snow-itsm-github-deploy`, trusted *only* for this repository's `production` environment, with the **Website Contributor**
+   role on the one web app and nothing else. Its three identifiers (not secrets) are built into the workflows as defaults;
+   repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` override them if they ever change.
+   The script is idempotent: re-run it to repair or to see the IDs again.
+2. *(Recommended)* **Approval gate**: Settings > Environments > `production` > Required reviewers. Deploys then wait for a click.
+   (Needs repository admin; it is not set up automatically.)
+3. *(Optional)* **Automatic migrations**: add the secret `DATABASE_DIRECT_URL` (the non-pooled database URL). Without it, apply
    new migrations yourself before merging (`npm run db:migrate`).
-5. *(Optional)* **Authenticated production smoke tests**: secrets `SMOKE_EMAIL` / `SMOKE_PASSWORD` for a dedicated low-privilege
+4. *(Optional)* **Authenticated production smoke tests**: secrets `SMOKE_EMAIL` / `SMOKE_PASSWORD` for a dedicated low-privilege
    account. Without them only the public checks run.
 
 To revoke GitHub's access at any time, delete the `snow-itsm-github-deploy` app registration in Entra ID.

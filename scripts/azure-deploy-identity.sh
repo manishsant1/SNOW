@@ -10,6 +10,7 @@
 #   - the "Website Contributor" role on this ONE web app (nothing else in the subscription)
 # It prints the three non-secret IDs the workflow needs. Revoke access any time by deleting the app registration.
 set -euo pipefail
+export MSYS_NO_PATHCONV=1 # Git Bash on Windows would otherwise rewrite /subscriptions/... into a Windows path
 
 REPO="${REPO:-manishsant1/SNOW}"
 APP="${APP:-snow-itsm}"
@@ -44,14 +45,15 @@ else
   echo "federated credential $CRED already exists"
 fi
 
-if [ -z "$(az role assignment list --assignee "$APP_ID" --scope "$SCOPE" --query "[?roleDefinitionName=='Website Contributor'].id" -o tsv)" ]; then
+granted() { [ -n "$(az role assignment list --assignee "$APP_ID" --scope "$SCOPE" --query "[?roleDefinitionName=='Website Contributor'].id" -o tsv 2>/dev/null)" ]; }
+if granted; then
+  echo "role already granted"
+else
   # a freshly created service principal can take a moment to become assignable
   for i in 1 2 3 4 5 6; do
-    az role assignment create --assignee "$APP_ID" --role "Website Contributor" --scope "$SCOPE" >/dev/null 2>&1 && break || sleep 10
+    az role assignment create --assignee "$APP_ID" --role "Website Contributor" --scope "$SCOPE" >/dev/null 2>/tmp/role-error.txt && break || sleep 10
   done
-  echo "role granted: Website Contributor on $APP only"
-else
-  echo "role already granted"
+  if granted; then echo "role granted: Website Contributor on $APP only"; else echo "ERROR: could not grant the role:"; cat /tmp/role-error.txt; exit 1; fi
 fi
 
 echo

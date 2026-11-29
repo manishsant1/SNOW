@@ -9,6 +9,13 @@ on:
         description: "CI run id whose 'release-package' to deploy"
         required: true
 
+# Azure identifiers (not secrets: access is limited by the trust rule on the app registration, which only accepts this
+# repository's 'production' environment). Override with repository variables of the same names if they ever change.
+env:
+  AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID || '241f4de4-f9e1-41fa-8500-2d0fbdab048c' }}
+  AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID || 'bc41d80d-9489-4b14-942d-bd1b32813e34' }}
+  AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID || '074f4baf-4066-4baf-bcd8-1c2bf23c96d5' }}
+
 permissions:
   contents: read
 
@@ -19,7 +26,6 @@ concurrency:
 jobs:
   deploy:
     name: Deploy chosen package
-    if: vars.AZURE_CLIENT_ID != ''
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment:
@@ -44,8 +50,8 @@ jobs:
         with:
           package: release/snow-itsm.zip
           expected-sha: ${{ steps.pkg.outputs.sha }}
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
       - name: Verify the live site
         run: bash scripts/verify-deployment.sh "${{ vars.PROD_URL || 'https://snow-itsm.azurewebsites.net' }}" "${{ steps.pkg.outputs.sha }}"
