@@ -1,0 +1,429 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  END_USER
+  AGENT
+  MANAGER
+  ADMIN
+}
+
+enum TaskKind {
+  INCIDENT
+  REQUEST
+  REQUEST_ITEM
+  PROBLEM
+  CHANGE
+  CATALOG_TASK
+  CHANGE_TASK
+}
+
+enum CommentKind {
+  COMMENT   // customer-visible
+  WORK_NOTE // internal
+}
+
+// ───────── Identity ─────────
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(END_USER)
+  active       Boolean  @default(true)
+  department   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships   GroupMember[]
+  refreshTokens RefreshToken[]
+  managedGroups Group[]        @relation("GroupManager")
+  calledTasks   Task[]         @relation("TaskCaller")
+  openedTasks   Task[]         @relation("TaskOpenedBy")
+  assignedTasks Task[]         @relation("TaskAssignee")
+  comments      TaskComment[]
+  savedViews    SavedView[]
+  notifications Notification[]
+  managerId     String?
+  manager       User?          @relation("UserManager", fields: [managerId], references: [id])
+  reports       User[]         @relation("UserManager")
+  requestsFor   RequestExt[]   @relation("RequestedFor")
+  approvalsToDo Approval[]     @relation("ApprovalApprover")
+  approvalsDone Approval[]     @relation("ApprovalDecider")
+}
+
+model Group {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  email       String?
+  managerId   String?
+  manager     User?    @relation("GroupManager", fields: [managerId], references: [id])
+  createdAt   DateTime @default(now())
+
+  members GroupMember[]
+  tasks   Task[]
+  approvals Approval[]
+}
+
+model GroupMember {
+  groupId String
+  userId  String
+  group   Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  familyId   String    // rotation family, for reuse detection
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+// ───────── Task base (all kinds) ─────────
+model Task {
+  id               String    @id @default(uuid())
+  kind             TaskKind
+  number           String    @unique
+  shortDescription String
+  description      String?
+  state            String
+  priority         Int       @default(4) // 1 critical .. 5 planning
+  impact           Int       @default(3) // 1 high .. 3 low
+  urgency          Int       @default(3)
+  category         String?
+  subcategory      String?
+
+  callerId          String
+  caller            User    @relation("TaskCaller", fields: [callerId], references: [id])
+  openedById        String
+  openedBy          User    @relation("TaskOpenedBy", fields: [openedById], references: [id])
+  assignedToId      String?
+  assignedTo        User?   @relation("TaskAssignee", fields: [assignedToId], references: [id])
+  assignmentGroupId String?
+  assignmentGroup   Group?  @relation(fields: [assignmentGroupId], references: [id])
+  parentId          String?
+  parent            Task?   @relation("TaskParent", fields: [parentId], references: [id])
+  children          Task[]  @relation("TaskParent")
+
+  openedAt     DateTime  @default(now())
+  resolvedAt   DateTime?
+  closedAt     DateTime?
+  dueAt        DateTime?
+  onHoldReason String?
+
+  version   Int      @default(1) // optimistic concurrency
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  incident IncidentExt?
+  comments TaskComment[]
+  slas     TaskSla[]
+  requestExt  RequestExt?
+  requestItem RequestItemExt?
+  fulfillment FulfillmentExt?
+  approvals   Approval[]
+
+  @@index([kind, state])
+  @@index([assignmentGroupId, state])
+  @@index([assignedToId])
+  @@index([callerId])
+  @@index([priority])
+}
+
+model IncidentExt {
+  taskId          String  @id
+  task            Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  resolutionCode  String?
+  resolutionNotes String?
+  contactType     String  @default("self-service")
+  problemId       String? // FK to Problem task added in phase 6
+}
+
+model TaskComment {
+  id        String      @id @default(uuid())
+  taskId    String
+  task      Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User        @relation(fields: [authorId], references: [id])
+  kind      CommentKind
+  body      String
+  createdAt DateTime    @default(now())
+
+  @@index([taskId, createdAt])
+}
+
+// ───────── Config tables ─────────
+model PriorityMatrix {
+  impact   Int
+  urgency  Int
+  priority Int
+
+  @@id([impact, urgency])
+}
+
+model StateTransition {
+  id             String   @id @default(uuid())
+  kind           TaskKind
+  fromState      String
+  toState        String
+  minRole        Role     @default(AGENT)
+  requiredFields String[] // fields that must be set to make this transition
+
+  @@unique([kind, fromState, toState])
+}
+
+model Sequence {
+  kind      TaskKind @id
+  prefix    String
+  lastValue Int      @default(0)
+}
+
+// ───────── Cross-cutting ─────────
+model AuditLog {
+  id       String   @id @default(uuid())
+  entity   String
+  entityId String
+  action   String // create | update | delete | login ...
+  actorId  String?
+  diff     Json?
+  at       DateTime @default(now())
+
+  @@index([entity, entityId, at])
+  @@index([actorId])
+}
+
+model SavedView {
+  id      String  @id @default(uuid())
+  ownerId String
+  owner   User    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  scope   String  @default("personal") // personal | group | global
+  entity  String
+  name    String
+  filters Json
+  columns String[]
+  sort    String?
+}
+
+// ───────── Phase 3: events, SLA, rules, notifications ─────────
+enum SlaState {
+  RUNNING
+  PAUSED
+  MET
+  BREACHED
+  CANCELLED
+}
+
+enum Channel {
+  IN_APP
+  EMAIL
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid())
+  type        String
+  payload     Json
+  createdAt   DateTime  @default(now())
+  claimedAt   DateTime?
+  processedAt DateTime?
+  attempts    Int       @default(0)
+  lastError   String?
+
+  @@index([processedAt, createdAt])
+}
+
+model Schedule {
+  id       String          @id @default(uuid())
+  name     String          @unique
+  timezone String          @default("UTC")
+  windows  Json // [{ days: [1,2,3,4,5], start: "08:00", end: "18:00" }]  (0 = Sunday)
+  slaDefs  SlaDefinition[]
+}
+
+model SlaDefinition {
+  id            String   @id @default(uuid())
+  name          String   @unique
+  type          String   @default("RESOLUTION") // RESPONSE | RESOLUTION
+  kind          TaskKind
+  condition     Json     @default("{}") // { priority?: number[], category?: string[] }
+  targetMinutes Int
+  scheduleId    String?
+  schedule      Schedule? @relation(fields: [scheduleId], references: [id])
+  pauseStates   String[]
+  stopStates    String[]
+  warnPct       Int      @default(75)
+  active        Boolean  @default(true)
+  instances     TaskSla[]
+}
+
+model TaskSla {
+  id            String        @id @default(uuid())
+  taskId        String
+  task          Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  slaDefId      String
+  slaDef        SlaDefinition @relation(fields: [slaDefId], references: [id])
+  state         SlaState      @default(RUNNING)
+  startedAt     DateTime
+  elapsedMs     Float         @default(0) // business ms consumed before lastResumedAt
+  lastResumedAt DateTime?
+  warnAt        DateTime?
+  breachAt      DateTime?
+  warnedAt      DateTime?
+  breachedAt    DateTime?
+  stoppedAt     DateTime?
+  createdAt     DateTime      @default(now())
+
+  @@unique([taskId, slaDefId])
+  @@index([state, breachAt])
+  @@index([state, warnAt])
+}
+
+model Rule {
+  id           String          @id @default(uuid())
+  name         String          @unique
+  description  String?
+  triggerEvent String // task.created | task.updated | task.state_changed | task.commented | sla.warning | sla.breached
+  kind         TaskKind?
+  conditions   Json            @default("{}")
+  actions      Json            @default("[]")
+  order        Int             @default(100)
+  active       Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  executions   RuleExecution[]
+}
+
+model RuleExecution {
+  id      String   @id @default(uuid())
+  ruleId  String
+  rule    Rule     @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  eventId String
+  taskId  String?
+  status  String // ok | error
+  detail  String?
+  at      DateTime @default(now())
+
+  @@unique([ruleId, eventId])
+  @@index([ruleId, at])
+}
+
+model NotificationTemplate {
+  id      String  @id @default(uuid())
+  key     String
+  channel Channel
+  subject String
+  body    String
+
+  @@unique([key, channel])
+}
+
+model Notification {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateKey String
+  channel     Channel
+  subject     String
+  body        String
+  taskId      String?
+  taskNumber  String?
+  status      String   @default("delivered") // delivered | sent | failed
+  readAt      DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([userId, readAt, createdAt])
+  @@index([channel, createdAt])
+}
+
+// ───────── Phase 4: service catalog, requests, approvals, fulfillment ─────────
+model CatalogCategory {
+  id          String        @id @default(uuid())
+  name        String        @unique
+  description String?
+  icon        String?
+  order       Int           @default(100)
+  items       CatalogItem[]
+}
+
+model CatalogItem {
+  id                  String          @id @default(uuid())
+  categoryId          String
+  category            CatalogCategory @relation(fields: [categoryId], references: [id])
+  name                String          @unique
+  shortDescription    String
+  description         String?
+  icon                String?
+  active              Boolean         @default(true)
+  // [{ key, label, type, required, options, default, help, visibleWhen, min, max, pattern }]
+  formSchema          Json            @default("[]")
+  // { steps: [{ name, type: requester_manager|group|user, group?, user?, when? }] }
+  approvalPolicy      Json            @default("{\"steps\":[]}")
+  // { tasks: [{ name, description?, group, stage }] }
+  fulfillmentTemplate Json            @default("{\"tasks\":[]}")
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  requests            RequestItemExt[]
+}
+
+model RequestExt {
+  taskId         String @id
+  task           Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  requestedForId String
+  requestedFor   User   @relation("RequestedFor", fields: [requestedForId], references: [id])
+}
+
+model RequestItemExt {
+  taskId        String      @id
+  task          Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  requestId     String // the parent REQ task
+  catalogItemId String
+  catalogItem   CatalogItem @relation(fields: [catalogItemId], references: [id])
+  variables     Json        @default("{}")
+  approvalState String      @default("not_required") // not_required | requested | approved | rejected
+
+  @@index([requestId])
+}
+
+model FulfillmentExt {
+  taskId String @id
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  stage  Int    @default(1)
+}
+
+model Approval {
+  id              String    @id @default(uuid())
+  taskId          String // the RITM being approved
+  task            Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  step            Int
+  stepName        String
+  approverId      String?
+  approver        User?     @relation("ApprovalApprover", fields: [approverId], references: [id])
+  approverGroupId String?
+  approverGroup   Group?    @relation(fields: [approverGroupId], references: [id])
+  state           String    @default("requested") // requested | approved | rejected | cancelled
+  comments        String?
+  decidedById     String?
+  decidedBy       User?     @relation("ApprovalDecider", fields: [decidedById], references: [id])
+  decidedAt       DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([taskId, step])
+  @@index([approverId, state])
+  @@index([approverGroupId, state])
+}
