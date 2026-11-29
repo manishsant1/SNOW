@@ -6,7 +6,6 @@ COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY e2e/package.json e2e/
-COPY packages ./packages
 RUN npm ci --workspace apps/api --include-workspace-root --ignore-scripts
 COPY apps/api apps/api
 RUN cd apps/api && npx prisma generate && npx nest build
