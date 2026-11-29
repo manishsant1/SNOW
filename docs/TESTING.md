@@ -8,6 +8,7 @@ Everything here runs against a throwaway database, never your shared Neon databa
 | Workflow | When | Stages |
 |---|---|---|
 | **CI** (`ci.yml`) | every push to `main`, every pull request | **Types, unit and component tests** and a production build; **secrets scan** (gitleaks) and **dependency audit** of what ships; **API end-to-end tests**; **browser tests + accessibility** (Playwright + axe); **short load test** (k6, with thresholds) |
+| **CI** (continued) | pushes to `main` only | **Build** the release package and the container images (and boot them together), **deploy** to Azure, then **verify** the live site; see [DEPLOYMENT.md](DEPLOYMENT.md) |
 | **CodeQL** (`codeql.yml`) | push to `main`, pull requests, weekly | static security analysis of the TypeScript |
 | **Nightly** (`nightly.yml`) | 02:17 UTC daily | **API fuzzing** (Schemathesis); **OWASP ZAP** web and API scans; **medium load test**; browser tests on **Firefox and WebKit**; **Trivy** vulnerability scan of the repo and API image |
 | **Soak** (`soak.yml`) | Sundays 03:43 UTC, or on demand with a duration | steady load for 30 min+ with a **memory-growth check** |

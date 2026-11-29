@@ -13,3 +13,4 @@ e2e/results
 e2e/test-results
 perf/results
 *.zip
+release/

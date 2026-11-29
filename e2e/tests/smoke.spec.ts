@@ -15,7 +15,7 @@ test.describe('smoke @smoke', () => {
   test('the API is healthy and documented', async ({ request }) => {
     const health = await request.get('/api/v1/health');
     expect(health.ok()).toBeTruthy();
-    expect(await health.json()).toEqual({ status: 'ok' });
+    expect(await health.json()).toMatchObject({ status: 'ok' });
     const cfg = await request.get('/api/v1/auth/config');
     expect(cfg.ok()).toBeTruthy();
     expect((await request.get('/api/v1/incidents')).status()).toBe(401); // the API refuses anonymous callers

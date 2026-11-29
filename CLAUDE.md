@@ -24,6 +24,9 @@ npm run build:serve && npm run test:ui     # production-style build (API serves 
 npx playwright test auth         # one browser spec (run in e2e); `npm run test:a11y` for axe only
 k6 run perf/smoke.js             # read-only; load: ALLOW_WRITES=1 PROFILE=ci k6 run perf/load.js
 node scripts/ci-local.mjs [types unit api build ui perf fuzz]   # whole CI pipeline locally on a fresh DB
+node scripts/package-release.mjs # release/snow-itsm.zip: the deployable package (CI builds and deploys this exact artifact)
+bash scripts/docker-smoke.sh     # build both images and boot them with a throwaway Postgres (needs Docker)
+bash scripts/verify-deployment.sh <url> [sha]   # read-only check of a deployed site
 ```
 
 **Database safety.** `apps/api/.env` points at the shared Neon database. API e2e, browser, k6 and fuzz runs write data, so run
@@ -75,6 +78,8 @@ every task close; `workflow.ts` holds the pure planners.
 **Telemetry.** `telemetry/telemetry.ts` must be imported after `dotenv/config` and before the app (`main.ts` does). Metrics export to
 Grafana Cloud only if `OTEL_EXPORTER_OTLP_ENDPOINT` is set, and never under `NODE_ENV=test`. Keep metric labels low-cardinality (no ids or
 ticket numbers). Regenerate the dashboard with `node observability/gen-dashboard.mjs`.
+
+**Delivery pipeline.** `.github/workflows/ci.yml`: checks -> build (release zip artifact) + container smoke -> deploy (main only, OIDC login, optional migrations, waits until `/api/v1/health` reports the new `BUILD_SHA`) -> verify (headers + read-only smoke). `deploy.yml` redeploys any earlier run's package (rollback). Deploy needs repo variables `AZURE_CLIENT_ID/TENANT_ID/SUBSCRIPTION_ID` (created by `scripts/azure-deploy-identity.sh`); until they exist the pipeline builds and verifies but skips deploying. Migrations must stay additive (old code runs against the new schema during a deploy).
 
 **Production layout.** One Azure App Service: the API serves the built web app from `apps/api/public` (`build:serve` copies it there), so the
 browser sees a single origin. The Prisma schema targets `debian-openssl-3.0.x` for Azure. The deployment recipe, resource names and app

@@ -148,3 +148,126 @@ jobs:
           name: perf-summary
           path: perf-summary.json
           retention-days: 14
+
+  # 6. Build the deployable release package: the exact zip that later gets deployed (and can be redeployed or rolled back to)
+  build:
+    name: Build release package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-app
+      - name: Package (web + API + production dependencies + Prisma client for Linux)
+        env:
+          BUILD_SHA: ${{ github.sha }}
+        run: node scripts/package-release.mjs --out release/snow-itsm.zip
+      - name: Check the package is complete
+        run: |
+          unzip -l release/snow-itsm.zip | grep -E ' (dist/main.js|public/index.html|public/theme-init.js|prisma/schema.prisma|BUILD_SHA)$'
+          unzip -l release/snow-itsm.zip | grep -q 'libquery_engine-debian-openssl-3.0.x'
+          test "$(unzip -p release/snow-itsm.zip BUILD_SHA | tr -d '\n')" = "$GITHUB_SHA"
+          ls -l release/snow-itsm.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-package
+          path: release/snow-itsm.zip
+          retention-days: 30
+
+  # 7. Container images build and run together: migrations apply, nginx proxies the API, no demo accounts are created
+  docker:
+    name: Container images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/docker-smoke.sh
+
+  # 8. Deploy to Azure. Only on pushes to main, only after every stage above passed, one at a time.
+  #    Needs the one-time Azure setup (scripts/azure-deploy-identity.sh) and the repository variables
+  #    AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID. Until then the job below this one explains what is missing.
+  deploy:
+    name: Deploy to Azure
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AZURE_CLIENT_ID != ''
+    needs: [quality, security, api-e2e, ui-e2e, perf-smoke, build, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: production # add required reviewers to this environment (Settings > Environments) for a manual approval gate
+      url: https://snow-itsm.azurewebsites.net
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      id-token: write # OIDC: GitHub proves its identity to Azure, no stored password
+      contents: read
+    env:
+      DB_URL: ${{ secrets.DATABASE_DIRECT_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-package
+          path: release
+      - name: Install tooling for migrations
+        if: env.DB_URL != ''
+        uses: ./.github/actions/setup-app
+      - name: Apply database migrations (additive, before the new code goes live)
+        if: env.DB_URL != ''
+        working-directory: apps/api
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_DIRECT_URL }}
+          DIRECT_URL: ${{ secrets.DATABASE_DIRECT_URL }}
+        run: npx prisma migrate deploy
+      - name: Note when migrations are not automated
+        if: env.DB_URL == ''
+        run: echo "::notice::No DATABASE_DIRECT_URL secret, so database migrations were NOT applied. Apply any new ones yourself (npm run db:migrate) or add the secret."
+      - uses: ./.github/actions/deploy-azure
+        with:
+          package: release/snow-itsm.zip
+          expected-sha: ${{ github.sha }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+  # 9. Verify the live site from the outside: right version, security headers, and the read-only smoke journeys
+  verify:
+    name: Verify the live site
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SITE: ${{ vars.PROD_URL || 'https://snow-itsm.azurewebsites.net' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/verify-deployment.sh "$SITE" "$GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts -w e2e --include-workspace-root
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - name: Smoke journeys against production (read-only)
+        working-directory: e2e
+        env:
+          BASE_URL: ${{ env.SITE }}
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+        run: npx playwright test smoke
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: verify-failure
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7
+
+  deploy-setup-needed:
+    name: Deploy (not configured yet)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AZURE_CLIENT_ID == ''
+    needs: [quality, security, api-e2e, ui-e2e, perf-smoke, build, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::notice title=Deploy stage is ready but not connected to Azure::All checks passed and a release package was built, but nothing was deployed. Run scripts/azure-deploy-identity.sh once, then add the repository variables AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID it prints. See docs/DEPLOYMENT.md."

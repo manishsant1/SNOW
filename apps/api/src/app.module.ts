@@ -1,4 +1,6 @@
 import { Controller, Get, Module } from '@nestjs/common';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { APP_GUARD } from '@nestjs/core';
 import { AuditApiModule } from './audit/audit.controller';
 import { AuditModule } from './audit/audit.service';
@@ -16,12 +18,17 @@ import { SlaModule } from './sla/sla.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { TasksModule } from './tasks/tasks.module';
 
+/** Which build is running: the release package ships a BUILD_SHA file, so deploy checks can prove the new code is live. */
+const version = (() => {
+  try { return readFileSync(join(__dirname, '..', 'BUILD_SHA'), 'utf8').trim(); } catch { return process.env.BUILD_SHA ?? 'dev'; }
+})();
+
 @Controller('health')
 class HealthController {
   @Public()
   @Get()
   health() {
-    return { status: 'ok' };
+    return { status: 'ok', version };
   }
 }
 

@@ -49,17 +49,17 @@ Live at **https://snow-itsm.azurewebsites.net** (App Service on Linux, B1, West 
 plan `snow-itsm-plan`). One process: the NestJS API also serves the built web app from `public/`.
 It uses the same Neon database as local development.
 
-Redeploy (from `C:\SNOW`, logged in with `az login`):
+Deployments are automated: every push to `main` that passes all checks is built, deployed and verified by the CI pipeline
+(see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), including rollback). To deploy by hand from a machine logged in with `az login`:
 
-1. `cd apps/web && npx vite build`, then `cd ../api && npx nest build`
-2. Assemble a folder with `dist/` (api build), `public/` (web build), `prisma/` (schema + migrations) and a
-   `package.json` with only the API's `dependencies`; run `npm install --omit=dev` in it, then
-   `prisma generate --schema prisma/schema.prisma` (the schema already targets `debian-openssl-3.0.x`).
-3. Zip it with the Windows zip tool (`C:\Windows\System32\tar.exe -a -c -f app.zip ...`; Git Bash `tar` writes a fake zip)
-   and `az webapp deploy -n snow-itsm -g snow-itsm-rg --src-path app.zip --type zip`.
+```bash
+node scripts/package-release.mjs                    # builds release/snow-itsm.zip (same recipe CI uses)
+az webapp deploy -n snow-itsm -g snow-itsm-rg --src-path release/snow-itsm.zip --type zip
+bash scripts/verify-deployment.sh https://snow-itsm.azurewebsites.net
+```
 
 App settings (set once, values not stored in the repo): `NODE_ENV`, `DATABASE_URL`, `DIRECT_URL`,
-`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `WEB_ORIGIN`. Startup command: `node dist/main`. Database migrations are
+`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `MFA_ENCRYPTION_KEY`, `WEB_ORIGIN` (plus the optional `OTEL_*` Grafana settings). Startup command: `node dist/main`. Database migrations are
 applied separately with `npm run db:migrate` (the app does not migrate on start).
 
 ## Two-step verification (MFA)

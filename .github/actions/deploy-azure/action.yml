@@ -1,0 +1,52 @@
+name: Deploy to Azure App Service
+description: Passwordless (OIDC) login, zip deploy of the release package, then wait until the new build answers on the site.
+
+inputs:
+  package:
+    description: Path to the release zip (built by scripts/package-release.mjs)
+    required: true
+  expected-sha:
+    description: Commit the package was built from; the deploy only succeeds when the site reports this version
+    required: true
+  app-name:
+    default: snow-itsm
+  site-url:
+    default: https://snow-itsm.azurewebsites.net
+  client-id:
+    required: true
+  tenant-id:
+    required: true
+  subscription-id:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Sign in to Azure (OIDC, no stored password)
+      uses: azure/login@v2
+      with:
+        client-id: ${{ inputs.client-id }}
+        tenant-id: ${{ inputs.tenant-id }}
+        subscription-id: ${{ inputs.subscription-id }}
+
+    - name: Deploy the package
+      uses: azure/webapps-deploy@v3
+      with:
+        app-name: ${{ inputs.app-name }}
+        package: ${{ inputs.package }}
+
+    - name: Wait for the new version to be live
+      shell: bash
+      env:
+        SITE: ${{ inputs.site-url }}
+        SHA: ${{ inputs.expected-sha }}
+      run: |
+        # The platform restarts the container after a deploy; the old one may answer for a while. Only the new BUILD_SHA counts.
+        for i in $(seq 1 40); do
+          body=$(curl -s -m 15 "$SITE/api/v1/health" || true)
+          echo "[$i] $body"
+          case "$body" in *"\"version\":\"$SHA\""*) echo "new version is live"; exit 0;; esac
+          sleep 15
+        done
+        echo "::error::The site did not report version $SHA within 10 minutes (last answer: $body)"
+        exit 1
