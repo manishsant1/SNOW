@@ -8,12 +8,13 @@ import { join } from 'path';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
+import { NoNullBytesPipe } from './common/null-byte.pipe';
 
 export async function configure(app: any) {
   app.setGlobalPrefix('api/v1');
   app.use(httpMetrics); // first, so every request (including auth and static files) is counted
   app.use(cookieParser());
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  app.useGlobalPipes(new NoNullBytesPipe(), new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:5173', credentials: true });
 }
 

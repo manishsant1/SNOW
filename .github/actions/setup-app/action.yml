@@ -1,0 +1,40 @@
+name: Set up the app
+description: Node, dependencies and Prisma client; optionally a migrated and seeded database and a production-style build.
+
+inputs:
+  database:
+    description: "Apply migrations and seed the Postgres service (needs DATABASE_URL in the job env)"
+    default: "false"
+  build:
+    description: "Build web and API and place the web build where the API serves it"
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+
+    - name: Install dependencies
+      shell: bash
+      run: npm ci
+
+    - name: Generate Prisma client
+      shell: bash
+      working-directory: apps/api
+      run: npx prisma generate
+
+    - name: Migrate and seed the database
+      if: inputs.database == 'true'
+      shell: bash
+      working-directory: apps/api
+      run: |
+        npx prisma migrate deploy
+        npx prisma db seed
+
+    - name: Build (web + API, single-origin layout)
+      if: inputs.build == 'true'
+      shell: bash
+      run: node scripts/build-serve.mjs

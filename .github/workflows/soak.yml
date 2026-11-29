@@ -1,0 +1,62 @@
+name: Soak test
+
+# A long, steady load that looks for slow leaks: memory growth, a growing event backlog, latency drift.
+# Weekly, or on demand with a custom duration.
+on:
+  schedule:
+    - cron: "43 3 * * 0" # Sundays 03:43 UTC
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "How long to hold the load (k6 duration, e.g. 30m, 2h)"
+        default: "30m"
+
+permissions:
+  contents: read
+
+env:
+  DATABASE_URL: postgresql://itsm:itsm@localhost:5432/itsm
+  DIRECT_URL: postgresql://itsm:itsm@localhost:5432/itsm
+  JWT_ACCESS_SECRET: ci-access-secret
+  JWT_REFRESH_SECRET: ci-refresh-secret
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: itsm, POSTGRES_PASSWORD: itsm, POSTGRES_DB: itsm }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U itsm" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-app
+        with: { database: "true", build: "true" }
+      - name: Start the app and sample its memory every 30 s
+        run: |
+          PORT=3300 NODE_ENV=production node apps/api/dist/main > app.log 2>&1 &
+          echo $! > app.pid
+          for i in $(seq 1 40); do curl -sf localhost:3300/api/v1/health && break || sleep 2; done
+          ( while kill -0 "$(cat app.pid)" 2>/dev/null; do echo "$(date +%s),$(ps -o rss= -p "$(cat app.pid)" | tr -d ' ')" >> rss.csv; sleep 30; done ) &
+      - uses: grafana/setup-k6-action@v1
+      - name: Hold steady load
+        env:
+          ALLOW_WRITES: "1"
+          PROFILE: soak
+          DURATION: ${{ inputs.duration || '30m' }}
+        run: k6 run --summary-export=perf-summary.json perf/load.js
+      - name: Check for memory growth
+        if: ${{ !cancelled() }}
+        run: node perf/check-memory.mjs rss.csv
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: soak-results
+          path: |
+            perf-summary.json
+            rss.csv
+            app.log
+          retention-days: 30

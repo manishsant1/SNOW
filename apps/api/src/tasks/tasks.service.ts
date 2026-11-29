@@ -75,6 +75,10 @@ export class TasksService {
     return task;
   }
 
+  private async assertGroup(id: string | null | undefined) {
+    if (id && !(await this.prisma.group.findUnique({ where: { id }, select: { id: true } }))) throw new BadRequestException('Unknown assignment group');
+  }
+
   private async checkAssignee(assigneeId: string, groupId: string | null | undefined) {
     const u = await this.prisma.user.findUnique({ where: { id: assigneeId }, include: { memberships: true } });
     if (!u || !u.active || ROLE_RANK[u.role] < ROLE_RANK.AGENT) throw new BadRequestException('Assignee must be an active agent');
@@ -94,6 +98,7 @@ export class TasksService {
     }
     if (!isAgent && (dto.assignedToId || dto.assignmentGroupId)) throw new ForbiddenException('Assignment is restricted to agents');
 
+    await this.assertGroup(dto.assignmentGroupId);
     let groupId = dto.assignmentGroupId ?? null;
     if (!groupId) groupId = (await this.prisma.group.findUnique({ where: { name: DEFAULT_GROUP_NAME } }))?.id ?? null;
     if (dto.assignedToId) await this.checkAssignee(dto.assignedToId, groupId);
@@ -193,6 +198,7 @@ export class TasksService {
     if (resolutionNotes !== undefined) extData.resolutionNotes = resolutionNotes;
 
     // assignment consistency
+    await this.assertGroup(fields.assignmentGroupId);
     let groupId = task.assignmentGroupId;
     let assigneeId = task.assignedToId;
     if (fields.assignmentGroupId !== undefined) groupId = fields.assignmentGroupId;

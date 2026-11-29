@@ -1,0 +1,189 @@
+name: Nightly
+
+# Slower, deeper checks that do not belong in every pull request: API fuzzing, a web-vulnerability scan,
+# a medium load test, other browsers, and container/filesystem vulnerability scans.
+on:
+  schedule:
+    - cron: "17 2 * * *" # 02:17 UTC every day
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DATABASE_URL: postgresql://itsm:itsm@localhost:5432/itsm
+  DIRECT_URL: postgresql://itsm:itsm@localhost:5432/itsm
+  JWT_ACCESS_SECRET: ci-access-secret
+  JWT_REFRESH_SECRET: ci-refresh-secret
+
+jobs:
+  # Generates thousands of requests from the OpenAPI document and fails on any server error (HTTP 5xx).
+  api-fuzz:
+    name: API fuzzing (Schemathesis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: itsm, POSTGRES_PASSWORD: itsm, POSTGRES_DB: itsm }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U itsm" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-app
+        with: { database: "true", build: "true" }
+      - name: Start the app
+        run: |
+          PORT=3300 NODE_ENV=production node apps/api/dist/main > app.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf localhost:3300/api/v1/health && break || sleep 2; done
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install schemathesis
+      - name: Fuzz the API as an administrator
+        run: |
+          TOKEN=$(curl -s -X POST localhost:3300/api/v1/auth/login -H 'content-type: application/json' \
+            -d '{"email":"admin@example.test","password":"Passw0rd!"}' | python -c "import sys,json;print(json.load(sys.stdin)['accessToken'])")
+          # Excluded: login (rate/credential noise) and user edits (a random "deactivate" would lock the token out).
+          st run http://localhost:3300/api/docs-json --url http://localhost:3300 \
+            -H "Authorization: Bearer $TOKEN" \
+            --checks not_a_server_error --max-examples 50 \
+            --exclude-path-regex '^/api/v1/(auth|users/\{id\})' --exclude-method DELETE \
+            --report junit --report-dir schemathesis-report
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: schemathesis-report, path: schemathesis-report, retention-days: 14 }
+      - name: Show app log on failure
+        if: failure()
+        run: tail -n 100 app.log
+
+  # OWASP ZAP: passive baseline scan of the web app, plus an authenticated scan of the API from its OpenAPI document.
+  zap:
+    name: Web vulnerability scan (OWASP ZAP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: itsm, POSTGRES_PASSWORD: itsm, POSTGRES_DB: itsm }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U itsm" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-app
+        with: { database: "true", build: "true" }
+      - name: Start the app
+        run: |
+          PORT=3300 NODE_ENV=production node apps/api/dist/main > app.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf localhost:3300/api/v1/health && break || sleep 2; done
+      - name: Prepare a writable report folder
+        run: mkdir -p zap && chmod 777 zap
+      - name: Baseline scan (web app)
+        # -I: do not fail on warnings. FAIL-level findings still fail the job.
+        run: |
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://localhost:3300 -r baseline.html -I
+      - name: API scan (authenticated, from the OpenAPI document)
+        run: |
+          TOKEN=$(curl -s -X POST localhost:3300/api/v1/auth/login -H 'content-type: application/json' \
+            -d '{"email":"admin@example.test","password":"Passw0rd!"}' | python3 -c "import sys,json;print(json.load(sys.stdin)['accessToken'])")
+          curl -s localhost:3300/api/docs-json -o zap/openapi.json
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-api-scan.py -t openapi.json -f openapi -S -r api.html -I \
+            -z "-config replacer.full_list(0).description=auth -config replacer.full_list(0).enabled=true \
+                -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Authorization \
+                -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement='Bearer $TOKEN'" \
+            -O http://localhost:3300
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: zap-reports, path: zap/*.html, retention-days: 14 }
+
+  # A longer, heavier run of the same scenarios as the pull-request load test.
+  perf-nightly:
+    name: Load test (medium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: itsm, POSTGRES_PASSWORD: itsm, POSTGRES_DB: itsm }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U itsm" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-app
+        with: { database: "true", build: "true" }
+      - name: Start the app
+        run: |
+          PORT=3300 NODE_ENV=production node apps/api/dist/main > app.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf localhost:3300/api/v1/health && break || sleep 2; done
+      - uses: grafana/setup-k6-action@v1
+      - name: Load (nightly profile)
+        env: { ALLOW_WRITES: "1", PROFILE: nightly }
+        run: k6 run --summary-export=perf-summary.json perf/load.js
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: perf-nightly-summary, path: perf-summary.json, retention-days: 30 }
+
+  # The PR pipeline runs Chromium only. Nightly we also cover Firefox and WebKit (Safari's engine).
+  cross-browser:
+    name: Browser tests on Firefox and WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: itsm, POSTGRES_PASSWORD: itsm, POSTGRES_DB: itsm }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U itsm" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-app
+        with: { database: "true", build: "true" }
+      - run: npx playwright install --with-deps firefox webkit
+        working-directory: e2e
+      - name: Run journeys on the other engines
+        env: { ALL_BROWSERS: "1" }
+        run: npx playwright test --project=firefox --project=webkit --grep-invert "accessibility"
+        working-directory: e2e
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: cross-browser-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
+
+  # Known vulnerabilities in the repo (dependencies, config) and in the container images.
+  trivy:
+    name: Vulnerability scan (Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan the repository
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Build the API image
+        run: docker build -f apps/api/Dockerfile -t itsm-api:scan .
+        continue-on-error: true # the Dockerfile is not yet exercised anywhere else; report, do not block
+      - name: Scan the API image
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: true
+        with:
+          image-ref: itsm-api:scan
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"

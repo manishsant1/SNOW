@@ -3,17 +3,28 @@
   "private": true,
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "e2e"
   ],
   "scripts": {
     "dev:api": "npm run start:dev -w apps/api",
     "dev:web": "npm run dev -w apps/web",
     "db:migrate": "npm run prisma:migrate -w apps/api",
     "db:seed": "npm run prisma:seed -w apps/api",
-    "test": "npm test -w apps/api"
+    "test": "npm test -w apps/api",
+    "db:local": "node scripts/local-db.mjs",
+    "build:serve": "node scripts/build-serve.mjs",
+    "test:unit": "npm test -w apps/api && npm test -w apps/web",
+    "test:api": "npm run test:e2e -w apps/api",
+    "test:ui": "npm test -w e2e",
+    "test:a11y": "npm run test:a11y -w e2e",
+    "perf:smoke": "k6 run perf/smoke.js"
   },
   "allowScripts": {
     "prisma@6.19.3": true,
     "@prisma/engines@6.19.3": true
+  },
+  "devDependencies": {
+    "embedded-postgres": "^16.16.0-beta.19"
   }
 }

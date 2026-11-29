@@ -37,9 +37,9 @@ export function PortalHome() {
           <h2 className="font-medium">Request something</h2>
           <p className="mt-1 text-sm text-muted">Laptops, software, access and more.</p>
         </Link>
-        <div className="rounded-lg border border-border bg-surface p-4 opacity-70">
+        <div className="rounded-lg border border-dashed border-border bg-surface p-4">
           <h2 className="font-medium">Knowledge base</h2>
-          <p className="mt-1 text-sm text-muted">Search articles — coming in Phase 5.</p>
+          <p className="mt-1 text-sm text-muted">Search articles: coming soon.</p>
         </div>
       </div>
 

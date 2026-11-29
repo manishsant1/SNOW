@@ -1,0 +1,56 @@
+name: Production synthetic monitor
+
+# Every 30 minutes: can a user reach the live site, sign in and see their queue? Read-only, creates nothing.
+# A failure fails the run, and GitHub emails the repository owner.
+#
+# Optional repository settings:
+#   Variable PROD_URL        (default https://snow-itsm.azurewebsites.net)
+#   Secrets  SMOKE_EMAIL / SMOKE_PASSWORD   a dedicated read-only account (defaults to the demo agent)
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: synthetic
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install only the browser-test project
+        run: npm ci --ignore-scripts -w e2e --include-workspace-root
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - name: Smoke journeys against production
+        working-directory: e2e
+        env:
+          BASE_URL: ${{ vars.PROD_URL || 'https://snow-itsm.azurewebsites.net' }}
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+        run: npx playwright test smoke
+      - name: Latency probe (read-only k6 smoke)
+        uses: grafana/run-k6-action@v1
+        with:
+          path: perf/smoke.js
+        env:
+          BASE_URL: ${{ vars.PROD_URL || 'https://snow-itsm.azurewebsites.net' }}
+          P95_MS: "3000" # the live site is a single small instance far from its database
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: synthetic-failure
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7

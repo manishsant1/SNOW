@@ -1,0 +1,29 @@
+version: 2
+updates:
+  # npm workspaces: one lockfile at the root covers apps/api, apps/web and e2e
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 10
+    groups:
+      nest: { patterns: ["@nestjs/*"] }
+      prisma: { patterns: ["prisma", "@prisma/*"] }
+      react: { patterns: ["react", "react-dom", "@types/react*", "react-router-dom", "@tanstack/*"] }
+      testing: { patterns: ["@playwright/*", "@axe-core/*", "vitest", "@testing-library/*", "jest", "ts-jest", "@types/jest", "supertest"] }
+      opentelemetry: { patterns: ["@opentelemetry/*"] }
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: docker
+    directory: /apps/api
+    schedule: { interval: weekly, day: monday }
+
+  - package-ecosystem: docker
+    directory: /apps/web
+    schedule: { interval: weekly, day: monday }

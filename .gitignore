@@ -8,3 +8,8 @@ uploads
 *.tsbuildinfo
 .claude/
 Closed)
+e2e/playwright-report
+e2e/results
+e2e/test-results
+perf/results
+*.zip

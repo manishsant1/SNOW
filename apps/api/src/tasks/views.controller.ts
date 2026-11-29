@@ -4,6 +4,10 @@ import { IsArray, IsIn, IsObject, IsOptional, IsString, Length } from 'class-val
 import { AuthUser, CurrentUser, hasRole, MinRole } from '../common/auth.decorators';
 import { PrismaService } from '../prisma/prisma.service';
 
+class ViewQuery {
+  @IsOptional() @IsString() entity?: string;
+}
+
 class ViewDto {
   @IsString() @Length(1, 80) name: string;
   @IsString() entity: string;
@@ -21,9 +25,9 @@ export class ViewsController {
 
   @Get()
   @MinRole('AGENT')
-  list(@Query('entity') entity = 'Incident', @CurrentUser() u: AuthUser) {
+  list(@Query() q: ViewQuery, @CurrentUser() u: AuthUser) {
     return this.prisma.savedView.findMany({
-      where: { entity, OR: [{ ownerId: u.id }, { scope: 'global' }] },
+      where: { entity: q.entity ?? 'Incident', OR: [{ ownerId: u.id }, { scope: 'global' }] },
       orderBy: [{ scope: 'asc' }, { name: 'asc' }],
     });
   }
