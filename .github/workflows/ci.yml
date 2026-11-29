@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-app
       - name: Type-check API
         run: npx tsc --noEmit -p apps/api
@@ -47,14 +47,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # gitleaks scans history
       - name: Scan for committed secrets
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Audit what ships (API runtime + browser dependencies; fail on high or critical)
@@ -73,7 +73,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U itsm" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-app
         with: { database: "true" }
       - name: Run API e2e tests
@@ -92,7 +92,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U itsm" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-app
         with: { database: "true", build: "true" }
       - name: Install Chromium
@@ -102,7 +102,7 @@ jobs:
         run: npm test -w e2e # Playwright starts the built app itself
       - name: Upload report and traces
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: |
@@ -124,7 +124,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U itsm" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-app
         with: { database: "true", build: "true" }
       - name: Start the app
@@ -142,7 +142,7 @@ jobs:
       - name: Show app log on failure
         if: failure()
         run: tail -n 100 app.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: perf-summary
