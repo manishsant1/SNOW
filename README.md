@@ -78,3 +78,16 @@ Set `MFA_ENCRYPTION_KEY` in production to encrypt authenticator secrets with a k
 - **Headers:** strict Content Security Policy, HSTS, no framing; API docs are off in production unless `ENABLE_API_DOCS=1`.
 - **Production without demo accounts:** set `DISABLE_DEMO_LOGINS=1`, then create a real administrator:
   `OWNER_EMAIL=you@yourcompany.com OWNER_NAME="Your Name" npm run create-owner -w apps/api` (prints a temporary password once; add `MFA_REQUIRED_ROLES=ADMIN` to require MFA).
+
+## Adding people
+
+Nobody can register themselves: every account, administrators included, is added inside the app by an administrator
+(**Workspace > Users**).
+
+- **Add a person**: name, email (Gmail, Microsoft or any address), role, optional groups. The app generates a strong temporary
+  password and shows it **once**; give it to them privately. They must choose their own at first sign-in.
+- **Add several**: paste one person per line (`email, name`, optionally `, role, department`), straight from a spreadsheet. Good rows are added,
+  bad rows are explained, and the temporary passwords can be copied or downloaded as a CSV.
+- **Edit**: change role, department and groups, deactivate or reactivate, reset a password or two-step verification.
+- **First administrator**: created once, outside the app, with `OWNER_EMAIL=... OWNER_NAME="..." npm run create-owner -w apps/api`.
+  Administrators can then add other administrators in the app. Switch the public demo accounts off in production with `DISABLE_DEMO_LOGINS=1`.

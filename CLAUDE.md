@@ -71,6 +71,8 @@ every task close; `workflow.ts` holds the pure planners.
 
 **Session security.** Access tokens carry only identity + `tv` (token version); `JwtAuthGuard` reads role, active flag, group ids and `mustChangePassword` from `UserStateService` (10 s cache, invalidated on change), so deactivation, role/group changes, password change/reset and admin MFA reset apply on the next request (`revokeAll()` bumps `tokenVersion` and revokes refresh tokens). `mustChangePassword` blocks every route except those marked `@AllowPendingPasswordChange()`. Sign-in is protected by a per-IP in-memory rate limit (`AUTH_RATE_LIMIT`; the test harnesses raise it, off under `NODE_ENV=test`) and a per-account lockout (5 failures, 15 min). Password rules live in `auth/password.ts`. `DISABLE_DEMO_LOGINS=1` makes production refuse `@example.test` accounts; `prisma/create-owner.ts` creates a real admin. Helmet CSP forbids inline scripts (the theme initialiser is `apps/web/public/theme-init.js`); API docs are off in production unless `ENABLE_API_DOCS=1`.
 
+**Users are created only by admins** (`POST /users`, `/users/bulk`, `PUT /users/:id/groups`; UI in `pages/AdminUsers.tsx`); there is no sign-up route and a test asserts it. Without a `password` the server generates a temporary one (returned once) and sets `mustChangePassword`.
+
 **Frontend.** `App.tsx` has two route trees: `/portal/*` (end users) and `/workspace/*` (agent+; admin pages gated by role).
 `api.ts` attaches the in-memory access token and silently refreshes once on 401. List filters live in the URL query string.
 `DynamicForm` renders catalog forms (client-side `lib/cond.ts` mirrors the server condition evaluator).

@@ -30,6 +30,7 @@ const pages: Visit[] = [
   { name: 'admin: catalog list', who: 'admin', path: '/workspace/admin/catalog' },
   { name: 'admin: catalog editor', who: 'admin', path: '/workspace/admin/catalog', before: async (p) => { await p.getByRole('row', { name: /New laptop/ }).getByRole('button', { name: 'Edit' }).click(); await p.getByRole('region', { name: 'Preview' }).waitFor(); } },
   { name: 'admin: users', who: 'admin', path: '/workspace/admin/users' },
+  { name: 'admin: add a person', who: 'admin', path: '/workspace/admin/users', before: async (p) => { await p.getByRole('button', { name: 'Add a person' }).click(); } },
 ];
 
 for (const theme of ['light', 'dark'] as const) {
