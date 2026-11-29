@@ -44,7 +44,7 @@ test.describe.serial('incident lifecycle through the UI', () => {
     await page.getByLabel(/Resolution notes/).fill('New roller fitted.');
     await confirm.click();
     await expect(page.getByText('Resolved').first()).toBeVisible();
-    await expect(page.getByText('Solved Remotely')).toBeVisible();
+    await expect(page.getByText(/^Resolution:\s*Solved Remotely/).first()).toBeVisible(); // the details panel (the timeline repeats the code)
   });
 
   test('the requester sees the resolution, never the internal note, and closes the ticket', async ({ page }) => {
