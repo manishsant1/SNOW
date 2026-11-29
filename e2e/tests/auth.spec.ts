@@ -47,7 +47,7 @@ test.describe('authentication and access control', () => {
 
   test('signing out ends the session', async ({ page }) => {
     await loginAs(page, 'user', '/portal');
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('banner').getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login$/);
     await page.goto('/portal');
     await expect(page).toHaveURL(/\/login$/); // no session cookie any more

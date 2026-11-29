@@ -3,9 +3,47 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { MfaEnrol } from '../components/MfaEnrol';
+import { PasswordForm } from '../components/PasswordForm';
 import { btnCls, ErrorMsg, fmt, inputCls, primaryBtn } from '../components/ui';
 
 interface Status { enabled: boolean; enrolledAt: string | null; requiredByPolicy: boolean; recoveryCodesRemaining: number }
+
+interface Device { id: string; userAgent: string | null; ip: string | null; signedInAt: string; lastActiveAt: string; current: boolean }
+
+/** "Chrome on Windows" from a raw user-agent string (good enough for a recognisable label). */
+function describeDevice(ua: string | null) {
+  if (!ua) return 'Unknown device';
+  const browser = ua.includes('Edg/') ? 'Edge' : ua.includes('Firefox/') ? 'Firefox' : ua.includes('Chrome/') ? 'Chrome' : ua.includes('Safari/') ? 'Safari' : 'Browser';
+  const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'unknown system';
+  return browser + ' on ' + os;
+}
+
+function Devices() {
+  const qc = useQueryClient();
+  const { data, error } = useQuery<Device[]>({ queryKey: ['sessions'], queryFn: () => api('/auth/sessions') });
+  const refresh = () => qc.invalidateQueries({ queryKey: ['sessions'] });
+  const revoke = useMutation({ mutationFn: (id: string) => api('/auth/sessions/' + id, { method: 'DELETE' }), onSuccess: refresh });
+  const others = useMutation({ mutationFn: () => api('/auth/sessions/revoke-others', { method: 'POST' }), onSuccess: refresh });
+  return (
+    <section className="rounded-lg border border-border bg-surface p-5" aria-labelledby="dev-h">
+      <h2 id="dev-h" className="text-lg font-semibold">Signed-in devices</h2>
+      <p className="mt-1 text-sm text-muted">Where your account is signed in. If you do not recognise one, sign it out and change your password.</p>
+      <ErrorMsg error={error ?? revoke.error ?? others.error} />
+      <ul className="mt-3 divide-y divide-border">
+        {data?.map((d) => (
+          <li key={d.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">{describeDevice(d.userAgent)}{d.current && <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-900 dark:bg-green-950 dark:text-green-200">This device</span>}</div>
+              <div className="text-xs text-muted">{d.ip ?? 'unknown address'} · signed in {fmt(d.signedInAt)} · last active {fmt(d.lastActiveAt)}</div>
+            </div>
+            {!d.current && <button className={btnCls} disabled={revoke.isPending} onClick={() => revoke.mutate(d.id)}>Sign out</button>}
+          </li>
+        ))}
+      </ul>
+      {(data?.length ?? 0) > 1 && <button className={btnCls + ' mt-3'} disabled={others.isPending} onClick={() => others.mutate()}>Sign out all other devices</button>}
+    </section>
+  );
+}
 
 /** Account security: two-step verification (authenticator app) with recovery codes. */
 export function Security() {
@@ -103,6 +141,13 @@ export function Security() {
           )}
         </section>
       )}
+
+      <section className="rounded-lg border border-border bg-surface p-5" aria-labelledby="pw-h">
+        <h2 id="pw-h" className="mb-3 text-lg font-semibold">Password</h2>
+        <PasswordForm />
+      </section>
+
+      <Devices />
 
       {newCodes && (
         <section className="rounded-lg border border-border bg-surface p-5" aria-label="New recovery codes">

@@ -68,3 +68,13 @@ Any user can turn on authenticator-app (TOTP) verification under **Security** in
 10 one-time recovery codes. Admins can reset a locked-out user on the Users page. To make it mandatory for some roles, set
 `MFA_REQUIRED_ROLES=ADMIN,MANAGER` (they are asked to enrol at their next sign-in; old password-only sessions stop refreshing).
 Set `MFA_ENCRYPTION_KEY` in production to encrypt authenticator secrets with a key of your own.
+
+## Account security
+
+- **Passwords:** at least 12 characters, no common words, not your name or email. Change yours under **Security**; that signs every other device out.
+- **Sign-in protection:** per-address rate limit, account lockout after 5 wrong passwords (15 minutes), and the same answer for unknown emails and wrong passwords.
+- **Instant revocation:** deactivating a user, changing a role, group or password, or resetting MFA takes effect on the very next request.
+- **Signed-in devices:** see and sign out devices under **Security**. Admins can issue a temporary password from the Users page (forces a change at next sign-in).
+- **Headers:** strict Content Security Policy, HSTS, no framing; API docs are off in production unless `ENABLE_API_DOCS=1`.
+- **Production without demo accounts:** set `DISABLE_DEMO_LOGINS=1`, then create a real administrator:
+  `OWNER_EMAIL=you@yourcompany.com OWNER_NAME="Your Name" npm run create-owner -w apps/api` (prints a temporary password once; add `MFA_REQUIRED_ROLES=ADMIN` to require MFA).

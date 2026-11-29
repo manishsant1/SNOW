@@ -1,6 +1,6 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { hasRole, User } from '../api';
+import { api, hasRole, User } from '../api';
 import { useAuth } from '../auth';
 import { MfaEnrol } from '../components/MfaEnrol';
 
@@ -24,6 +24,8 @@ export function Login() {
   const [useRecovery, setUseRecovery] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState(false);
+  useEffect(() => { api<{ demoAccounts: boolean }>('/auth/config').then((c) => setDemo(c.demoAccounts)).catch(() => setDemo(false)); }, []);
 
   const home = (u: User) => loc.state?.from ?? (hasRole(u, 'AGENT') ? '/workspace' : '/portal');
   if (user && stage.kind === 'password') return <Navigate to={hasRole(user, 'AGENT') ? '/workspace' : '/portal'} replace />;
@@ -99,7 +101,7 @@ export function Login() {
         <button disabled={busy} className="mt-4 w-full rounded-md bg-brand px-3 py-2 font-medium text-brand-fg disabled:opacity-60">
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
-        <div className="mt-5 border-t border-border pt-3 text-xs text-muted">
+        {demo && <div className="mt-5 border-t border-border pt-3 text-xs text-muted">
           <p className="mb-1">Demo accounts (password <code>Passw0rd!</code>):</p>
           <div className="flex flex-wrap gap-1.5">
             {DEMO.map(([label, em]) => (
@@ -107,7 +109,7 @@ export function Login() {
                 className="rounded border border-border px-2 py-1 hover:bg-bg">{label}</button>
             ))}
           </div>
-        </div>
+        </div>}
       </form>
     </div>
   );

@@ -129,7 +129,7 @@ jobs:
         with: { database: "true", build: "true" }
       - name: Start the app
         run: |
-          PORT=3300 NODE_ENV=production node apps/api/dist/main > app.log 2>&1 &
+          PORT=3300 NODE_ENV=production AUTH_RATE_LIMIT=100000 ENABLE_API_DOCS=1 node apps/api/dist/main > app.log 2>&1 &
           for i in $(seq 1 40); do curl -sf localhost:3300/api/v1/health && break || sleep 2; done
       - uses: grafana/setup-k6-action@v1
       - name: Smoke (read-only)

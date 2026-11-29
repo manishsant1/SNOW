@@ -71,7 +71,7 @@ describe('Auth & RBAC (e2e)', () => {
     const admin = (await login('admin@example.test')).body.accessToken;
     const email = `tmp${Date.now()}@example.test`;
     const c = await http().post('/api/v1/users').set('Authorization', `Bearer ${admin}`)
-      .send({ email, name: 'Tmp', password: 'longenough1', role: 'END_USER' }).expect(201);
+      .send({ email, name: 'Tmp', password: 'Tulips-harbour-bicycle-77', role: 'END_USER' }).expect(201);
     await http().patch(`/api/v1/users/${c.body.id}`).set('Authorization', `Bearer ${admin}`).send({ name: 'Tmp2' }).expect(200);
     const h = await http().get(`/api/v1/audit/User/${c.body.id}`).set('Authorization', `Bearer ${admin}`).expect(200);
     expect(h.body.map((a: any) => a.action).sort()).toEqual(['create', 'update']);

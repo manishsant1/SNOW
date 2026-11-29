@@ -95,7 +95,7 @@ test.describe.serial('two-step verification', () => {
     await expect(page).toHaveURL(/\/portal$/);
 
     // the same code cannot sign in a second time
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('banner').getByRole('button', { name: 'Sign out' }).click();
     await signInForm(page);
     await page.getByLabel('Authentication code').fill(code);
     await page.getByRole('button', { name: 'Verify' }).click();
@@ -111,7 +111,7 @@ test.describe.serial('two-step verification', () => {
     await page.goto('/portal/security');
     await expect(page.getByText(/Recovery codes left:/)).toContainText('9');
 
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('banner').getByRole('button', { name: 'Sign out' }).click();
     await signInForm(page);
     await page.getByRole('button', { name: 'Use a recovery code' }).click();
     await page.getByLabel('Recovery code').fill(recoveryCodes[0]);
@@ -140,17 +140,17 @@ test.describe.serial('two-step verification', () => {
     await expect(page).toHaveURL(/\/portal$/);
     await page.goto('/portal/security');
     await page.getByRole('button', { name: 'Turn off', exact: true }).click();
-    await page.getByLabel('Password').fill('wrong-password');
+    await page.getByRole('textbox', { name: 'Password', exact: true }).fill('wrong-password');
     await page.getByLabel('Code from your authenticator app').fill(await freshCode());
     await page.getByRole('button', { name: 'Turn off', exact: true }).last().click();
     await expect(page.getByRole('alert')).toContainText(/password is not correct/i);
 
-    await page.getByLabel('Password').fill(USER_PW);
+    await page.getByRole('textbox', { name: 'Password', exact: true }).fill(USER_PW);
     await page.getByLabel('Code from your authenticator app').fill(await freshCode());
     await page.getByRole('button', { name: 'Turn off', exact: true }).last().click();
     await expect(page.getByText('Off', { exact: true })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('banner').getByRole('button', { name: 'Sign out' }).click();
     await signInForm(page);
     await expect(page).toHaveURL(/\/portal$/); // straight in
   });

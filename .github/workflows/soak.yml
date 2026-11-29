@@ -37,7 +37,7 @@ jobs:
         with: { database: "true", build: "true" }
       - name: Start the app and sample its memory every 30 s
         run: |
-          PORT=3300 NODE_ENV=production node apps/api/dist/main > app.log 2>&1 &
+          PORT=3300 NODE_ENV=production AUTH_RATE_LIMIT=100000 ENABLE_API_DOCS=1 node apps/api/dist/main > app.log 2>&1 &
           echo $! > app.pid
           for i in $(seq 1 40); do curl -sf localhost:3300/api/v1/health && break || sleep 2; done
           ( while kill -0 "$(cat app.pid)" 2>/dev/null; do echo "$(date +%s),$(ps -o rss= -p "$(cat app.pid)" | tr -d ' ')" >> rss.csv; sleep 30; done ) &

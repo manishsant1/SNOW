@@ -23,7 +23,7 @@ Reports (Playwright HTML + traces, ZAP, Schemathesis, k6 summaries) are uploaded
 - **Component** (`apps/web/src/**/*.test.tsx`, Vitest): dynamic form (conditional fields, errors, accessibility attributes),
   SLA badges and ranking, the client-side condition evaluator.
 - **API end-to-end** (`apps/api/test`, 57): login and permissions, incident lifecycle, SLA/rules/notifications, catalog and
-  approvals, input hardening (regressions for crashes found by fuzzing), and multi-factor authentication (replay, lockout, token confusion, recovery codes, enforcement, admin reset).
+  approvals, input hardening (regressions for crashes found by fuzzing), multi-factor authentication (replay, lockout, token confusion, recovery codes, enforcement, admin reset) and authentication hardening (account lockout, rate limit, password policy, instant revocation, devices, security headers, cross-site checks).
 - **Browser** (`e2e/tests`): sign-in and access control, the incident story across three roles, ordering/approving/fulfilling a
   request, rejection and cancellation, admin pages, dark mode, keyboard navigation, saved views, notifications, and
   **accessibility** (axe, WCAG 2.0/2.1 A and AA) on every main screen in light and dark mode.

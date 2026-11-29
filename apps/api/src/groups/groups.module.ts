@@ -4,6 +4,8 @@ import { IsEmail, IsOptional, IsString, IsUUID, MinLength } from 'class-validato
 import { AuditService, diffObjects } from '../audit/audit.service';
 import { AuthUser, CurrentUser, hasRole, MinRole } from '../common/auth.decorators';
 import { paged, PageQuery, skipTake } from '../common/pagination';
+import { AuthModule } from '../auth/auth.module';
+import { UserStateService } from '../auth/user-state.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 class GroupDto {
@@ -26,7 +28,7 @@ class MemberDto {
 @ApiBearerAuth()
 @Controller('groups')
 export class GroupsController {
-  constructor(private prisma: PrismaService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private state: UserStateService) {}
 
   /** Agents see only groups they belong to; managers/admins see all (needed for assignment). */
   @Get()
@@ -85,6 +87,7 @@ export class GroupsController {
       create: { groupId: id, userId: dto.userId },
       update: {},
     });
+    this.state.invalidate(dto.userId); // group queues change on the user's next request, not after the token expires
     await this.audit.record('Group', id, 'member_added', actor.id, { userId: dto.userId });
     return { ok: true };
   }
@@ -93,10 +96,11 @@ export class GroupsController {
   @MinRole('ADMIN')
   async removeMember(@Param('id') id: string, @Param('userId') userId: string, @CurrentUser() actor: AuthUser) {
     await this.prisma.groupMember.deleteMany({ where: { groupId: id, userId } });
+    this.state.invalidate(userId);
     await this.audit.record('Group', id, 'member_removed', actor.id, { userId });
     return { ok: true };
   }
 }
 
-@Module({ controllers: [GroupsController] })
+@Module({ imports: [AuthModule], controllers: [GroupsController] })
 export class GroupsModule {}

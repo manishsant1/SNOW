@@ -4,6 +4,10 @@ import { Role } from '@prisma/client';
 export const IS_PUBLIC = 'isPublic';
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
+/** Routes a user may call even while a password change is pending (so they can actually change it). */
+export const ALLOW_PENDING_PASSWORD_CHANGE = 'allowPendingPasswordChange';
+export const AllowPendingPasswordChange = () => SetMetadata(ALLOW_PENDING_PASSWORD_CHANGE, true);
+
 export const ROLES = 'roles';
 /** Minimum role required (hierarchy: END_USER < AGENT < MANAGER < ADMIN). */
 export const MinRole = (role: Role) => SetMetadata(ROLES, role);

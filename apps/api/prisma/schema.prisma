@@ -62,6 +62,12 @@ model User {
   mfaFailures      Int       @default(0)
   mfaLockedUntil   DateTime?
   recoveryCodes    RecoveryCode[]
+  // password-guessing protection, instant session revocation, forced password change
+  loginFailures      Int       @default(0)
+  loginLockedUntil   DateTime?
+  tokenVersion       Int       @default(1) // bumped to invalidate every access token of this user at once
+  mustChangePassword Boolean   @default(false)
+  passwordChangedAt  DateTime?
   manager       User?          @relation("UserManager", fields: [managerId], references: [id])
   reports       User[]         @relation("UserManager")
   requestsFor   RequestExt[]   @relation("RequestedFor")
@@ -101,6 +107,10 @@ model RefreshToken {
   expiresAt  DateTime
   revokedAt  DateTime?
   createdAt  DateTime  @default(now())
+  // shown in the "signed in devices" list
+  userAgent  String?
+  ip         String?
+  lastUsedAt DateTime?
 
   @@index([userId])
   @@index([familyId])

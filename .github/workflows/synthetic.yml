@@ -22,6 +22,8 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,13 +41,16 @@ jobs:
           SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
         run: npx playwright test smoke
-      - name: Latency probe (read-only k6 smoke)
+      - name: Latency probe (read-only k6 smoke; needs the smoke account)
+        if: ${{ env.SMOKE_EMAIL != '' }}
         uses: grafana/run-k6-action@v1
         with:
           path: perf/smoke.js
         env:
           BASE_URL: ${{ vars.PROD_URL || 'https://snow-itsm.azurewebsites.net' }}
           P95_MS: "3000" # the live site is a single small instance far from its database
+          PERF_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          PERF_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -41,7 +41,7 @@ export default defineConfig({
     : {
         command: 'node ../apps/api/dist/main',
         url: `${baseURL}/api/v1/health`,
-        env: { PORT: '3300', NODE_ENV: 'production', WEB_ORIGIN: baseURL, ...(process.env as Record<string, string>) },
+        env: { PORT: '3300', NODE_ENV: 'production', WEB_ORIGIN: baseURL, AUTH_RATE_LIMIT: '100000', ENABLE_API_DOCS: '1', ...(process.env as Record<string, string>) },
         reuseExistingServer: !CI,
         timeout: 90_000,
       },

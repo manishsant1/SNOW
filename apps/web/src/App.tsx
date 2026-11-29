@@ -5,6 +5,7 @@ import { useAuth } from './auth';
 import { AdminGroups, AdminUsers } from './pages/Admin';
 import { Login } from './pages/Login';
 import { Security } from './pages/Security';
+import { PasswordForm } from './components/PasswordForm';
 import { NotificationBell } from './components/NotificationBell';
 import { AdminRules } from './pages/AdminRules';
 import { AdminCatalog } from './pages/AdminCatalog';
@@ -109,6 +110,16 @@ function RequireRole({ min, children }: { min: Role; children?: ReactNode }) {
   const loc = useLocation();
   if (loading) return <div className="p-8 text-muted" role="status">Loading…</div>;
   if (!user) return <Navigate to="/login" state={{ from: loc.pathname }} replace />;
+  if (user.mustChangePassword) {
+    return (
+      <div className="grid min-h-screen place-items-center p-4">
+        <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-6 shadow-sm">
+          <h1 className="mb-3 text-xl font-semibold">Choose a new password</h1>
+          <PasswordForm forced />
+        </div>
+      </div>
+    );
+  }
   if (!hasRole(user, min)) {
     return (
       <div className="mx-auto mt-24 max-w-md rounded-lg border border-border bg-surface p-6 text-center">

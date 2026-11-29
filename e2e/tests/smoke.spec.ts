@@ -5,18 +5,31 @@ import { expect, test } from '@playwright/test';
  *   BASE_URL=https://snow-itsm.azurewebsites.net SMOKE_EMAIL=... SMOKE_PASSWORD=... npx playwright test smoke
  * Defaults to the demo agent account when no credentials are given.
  */
-const email = process.env.SMOKE_EMAIL ?? 'agent.desk@example.test';
-const password = process.env.SMOKE_PASSWORD ?? 'Passw0rd!';
+const remote = !!process.env.BASE_URL;
+// Against a remote site (production) there are no demo accounts: authenticated journeys need SMOKE_EMAIL / SMOKE_PASSWORD.
+const email = process.env.SMOKE_EMAIL ?? (remote ? '' : 'agent.desk@example.test');
+const password = process.env.SMOKE_PASSWORD ?? (remote ? '' : 'Passw0rd!');
+const haveLogin = !!email && !!password;
 
 test.describe('smoke @smoke', () => {
   test('the API is healthy and documented', async ({ request }) => {
     const health = await request.get('/api/v1/health');
     expect(health.ok()).toBeTruthy();
     expect(await health.json()).toEqual({ status: 'ok' });
-    expect((await request.get('/api/docs-json')).ok()).toBeTruthy();
+    const cfg = await request.get('/api/v1/auth/config');
+    expect(cfg.ok()).toBeTruthy();
+    expect((await request.get('/api/v1/incidents')).status()).toBe(401); // the API refuses anonymous callers
   });
 
-  test('the web app loads and a user can sign in and see their queue', async ({ page }) => {
+  test('the sign-in page loads', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByLabel('Email')).toBeVisible();
+  });
+
+  test('a user can sign in and see their queue', async ({ page }) => {
+    test.skip(!haveLogin, 'set SMOKE_EMAIL and SMOKE_PASSWORD to run authenticated smoke tests');
     await page.goto('/');
     await expect(page).toHaveURL(/\/login$/);
     await page.getByLabel('Email').fill(email);
@@ -27,6 +40,7 @@ test.describe('smoke @smoke', () => {
   });
 
   test('the service catalog is browsable', async ({ page }) => {
+    test.skip(!haveLogin, 'set SMOKE_EMAIL and SMOKE_PASSWORD to run authenticated smoke tests');
     await page.goto('/login');
     await page.getByLabel('Email').fill(email);
     await page.getByLabel('Password').fill(password);

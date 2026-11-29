@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString, Length } from 'class-validator';
@@ -6,8 +6,10 @@ import type { Request, Response } from 'express';
 import { AuthUser, CurrentUser, Public } from '../common/auth.decorators';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
-import { COOKIE, cookieOpts } from './auth.controller';
+import { clientMeta, COOKIE, cookieOpts } from './auth.controller';
+import { AuthRateLimitGuard } from './rate-limit.guard';
 import { MfaService } from './mfa.service';
+import { UserStateService } from './user-state.service';
 
 class ProofDto {
   @IsOptional() @IsString() @Length(6, 8) code?: string; // 6 digits; a little slack for pasted spaces
@@ -30,15 +32,16 @@ class DisableDto extends ProofDto {
 @ApiTags('mfa')
 @Controller('auth/mfa')
 export class MfaController {
-  constructor(private mfa: MfaService, private auth: AuthService, private jwt: JwtService, private prisma: PrismaService) {}
+  constructor(private mfa: MfaService, private auth: AuthService, private jwt: JwtService, private prisma: PrismaService, private state: UserStateService) {}
 
   /** Second step of sign-in: trade the mfaToken + a code for a session. */
   @Public()
+  @UseGuards(AuthRateLimitGuard)
   @Post('verify')
   @HttpCode(200)
-  async verify(@Body() dto: VerifyDto, @Res({ passthrough: true }) res: Response) {
+  async verify(@Body() dto: VerifyDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const user = await this.mfa.completeLogin(dto.mfaToken, dto);
-    const s = await this.auth.startSession(user);
+    const s = await this.auth.startSession(user, clientMeta(req));
     res.cookie(COOKIE, s.refreshToken, cookieOpts);
     return { user: s.user, accessToken: s.accessToken };
   }
@@ -56,6 +59,8 @@ export class MfaController {
     if (!h?.startsWith('Bearer ')) throw new UnauthorizedException('Sign in first');
     try {
       const p = await this.jwt.verifyAsync(h.slice(7), { secret: process.env.JWT_ACCESS_SECRET });
+      const s = await this.state.get(p.sub); // a revoked or deactivated user's token must not start enrolment either
+      if (!s || !s.active || s.tokenVersion !== p.tv) throw new Error('revoked');
       return { id: p.sub, forced: false };
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
@@ -78,7 +83,7 @@ export class MfaController {
     if (!who.forced) return { recoveryCodes };
     // Forced enrolment at sign-in: finishing it completes the sign-in.
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: who.id } });
-    const s = await this.auth.startSession(user);
+    const s = await this.auth.startSession(user, clientMeta(req));
     res.cookie(COOKIE, s.refreshToken, cookieOpts);
     return { recoveryCodes, user: s.user, accessToken: s.accessToken };
   }

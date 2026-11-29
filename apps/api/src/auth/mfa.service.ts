@@ -5,6 +5,7 @@ import * as bcrypt from 'bcryptjs';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { counter } from '../telemetry/telemetry';
+import { UserStateService } from './user-state.service';
 import {
   decryptSecret, encryptSecret, generateRecoveryCodes, generateSecret, hashRecoveryCode, otpauthUrl, verifyTotp,
 } from './totp';
@@ -24,7 +25,7 @@ export interface Proof { code?: string; recoveryCode?: string }
 
 @Injectable()
 export class MfaService {
-  constructor(private prisma: PrismaService, private jwt: JwtService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private jwt: JwtService, private audit: AuditService, private state: UserStateService) {}
 
   // ───────── short-lived tokens for the half-finished login ─────────
   /**
@@ -184,7 +185,7 @@ export class MfaService {
     const exists = await this.prisma.user.findUnique({ where: { id: targetId }, select: { id: true } });
     if (!exists) throw new BadRequestException('Unknown user');
     await this.clear(targetId);
-    await this.prisma.refreshToken.updateMany({ where: { userId: targetId, revokedAt: null }, data: { revokedAt: new Date() } });
+    await this.state.revokeAll(targetId); // every access and refresh token stops working now
     await this.audit.record('User', targetId, 'mfa_reset', actorId);
     mfaEvents.add(1, { event: 'admin_reset' });
   }

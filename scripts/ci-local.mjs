@@ -52,7 +52,7 @@ try {
   if (want('ui')) run('browser tests + accessibility', 'npm test -w e2e');
 
   if (want('perf') || want('fuzz')) {
-    const app = spawn('node', ['apps/api/dist/main'], { env: { ...env, PORT: '3300', NODE_ENV: 'production' }, stdio: 'ignore' });
+    const app = spawn('node', ['apps/api/dist/main'], { env: { ...env, PORT: '3300', NODE_ENV: 'production', AUTH_RATE_LIMIT: '100000', ENABLE_API_DOCS: '1' }, stdio: 'ignore' });
     for (let i = 0; i < 40; i++) {
       try { if ((await fetch('http://localhost:3300/api/v1/health')).ok) break; } catch { /* not up yet */ }
       await new Promise((r) => setTimeout(r, 1500));

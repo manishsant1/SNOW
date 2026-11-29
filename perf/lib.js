@@ -8,12 +8,16 @@ export const PASSWORD = __ENV.PERF_PASSWORD || 'Passw0rd!';
 // Writes create tickets and requests. Only allow them against throwaway databases.
 export const WRITES = __ENV.ALLOW_WRITES === '1';
 
-export const USERS = {
-  agent: 'agent.desk@example.test',
-  net: 'agent.net@example.test',
-  manager: 'manager@example.test',
-  users: ['user1@example.test', 'user2@example.test', 'user3@example.test'],
-};
+// Against a real (non-demo) site, one dedicated account does everything: PERF_EMAIL / PERF_PASSWORD.
+const single = __ENV.PERF_EMAIL;
+export const USERS = single
+  ? { agent: single, net: single, manager: single, users: [single] }
+  : {
+      agent: 'agent.desk@example.test',
+      net: 'agent.net@example.test',
+      manager: 'manager@example.test',
+      users: ['user1@example.test', 'user2@example.test', 'user3@example.test'],
+    };
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const tokens = {}; // per VU: email -> { token, at }

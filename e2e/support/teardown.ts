@@ -22,7 +22,7 @@ export default async function globalTeardown() {
     await prisma.ruleExecution.deleteMany({ where: { taskId: { in: ids } } });
     await prisma.auditLog.deleteMany({ where: { entity: 'Task', entityId: { in: ids } } });
     await prisma.task.deleteMany({ where: { id: { in: ids } } });
-    await prisma.user.deleteMany({ where: { email: { startsWith: 'pw-mfa-' } } }); // users created by the MFA spec
+    await prisma.user.deleteMany({ where: { OR: [{ email: { startsWith: 'pw-mfa-' } }, { email: { startsWith: 'pw-sec-' } }] } }); // users created by the MFA / account-security specs
     console.log(`teardown: removed ${ids.length} test records`);
   } finally {
     await prisma.$disconnect();
