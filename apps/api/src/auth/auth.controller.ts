@@ -5,14 +5,15 @@ import type { Request, Response } from 'express';
 import { AuthUser, CurrentUser, Public } from '../common/auth.decorators';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
+import { mfaRequiredFor } from './mfa.service';
 
 class LoginDto {
   @IsEmail() email: string;
   @IsString() @MinLength(1) password: string;
 }
 
-const COOKIE = 'refresh_token';
-const cookieOpts = {
+export const COOKIE = 'refresh_token';
+export const cookieOpts = {
   httpOnly: true,
   sameSite: 'lax' as const,
   secure: process.env.NODE_ENV === 'production',
@@ -25,11 +26,17 @@ const cookieOpts = {
 export class AuthController {
   constructor(private auth: AuthService, private prisma: PrismaService) {}
 
+  /**
+   * Step one of sign-in. Returns a session, or, when the account uses MFA, `{ mfaRequired: true, mfaToken }`
+   * (then call POST /auth/mfa/verify). A role that must use MFA but has not enrolled gets `{ mfaSetupRequired: true, mfaToken }`.
+   */
   @Public()
   @Post('login')
   @HttpCode(200)
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
     const r = await this.auth.login(dto.email, dto.password);
+    if (r.kind === 'mfa_required') return { mfaRequired: true, mfaToken: r.mfaToken };
+    if (r.kind === 'mfa_setup_required') return { mfaSetupRequired: true, mfaToken: r.mfaToken };
     res.cookie(COOKIE, r.refreshToken, cookieOpts);
     return { user: r.user, accessToken: r.accessToken };
   }
@@ -58,6 +65,6 @@ export class AuthController {
       where: { id: u.id },
       include: { memberships: { include: { group: { select: { id: true, name: true } } } } },
     });
-    return { ...this.auth.publicUser(user), groups: user.memberships.map((m) => m.group) };
+    return { ...this.auth.publicUser(user), mfaRequired: mfaRequiredFor(user.role), groups: user.memberships.map((m) => m.group) };
   }
 }

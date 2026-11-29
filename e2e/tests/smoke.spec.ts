@@ -31,6 +31,7 @@ test.describe('smoke @smoke', () => {
     await page.getByLabel('Email').fill(email);
     await page.getByLabel('Password').fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page).not.toHaveURL(/\/login/, { timeout: 20_000 }); // wait for the session before navigating on
     await page.goto('/portal/catalog');
     await expect(page.getByRole('heading', { name: 'Service catalog' })).toBeVisible();
     await expect(page.getByRole('link', { name: /New laptop/ })).toBeVisible();

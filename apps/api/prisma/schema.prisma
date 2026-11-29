@@ -53,6 +53,15 @@ model User {
   savedViews    SavedView[]
   notifications Notification[]
   managerId     String?
+  // multi-factor authentication (TOTP). The secret is encrypted at rest; see auth/totp.ts
+  mfaEnabled       Boolean   @default(false)
+  mfaSecret        String?
+  mfaPendingSecret String?
+  mfaEnrolledAt    DateTime?
+  mfaLastStep      Int? // last accepted time step: a code can be used once
+  mfaFailures      Int       @default(0)
+  mfaLockedUntil   DateTime?
+  recoveryCodes    RecoveryCode[]
   manager       User?          @relation("UserManager", fields: [managerId], references: [id])
   reports       User[]         @relation("UserManager")
   requestsFor   RequestExt[]   @relation("RequestedFor")
@@ -427,4 +436,15 @@ model Approval {
   @@index([taskId, step])
   @@index([approverId, state])
   @@index([approverGroupId, state])
+}
+
+model RecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String // sha256 of the normalised code; the code itself is shown once
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, usedAt])
 }

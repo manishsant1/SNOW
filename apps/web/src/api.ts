@@ -5,6 +5,8 @@ export interface User {
   name: string;
   role: Role;
   department: string | null;
+  mfaEnabled?: boolean;
+  mfaRequired?: boolean;
   groups?: { id: string; name: string }[];
 }
 

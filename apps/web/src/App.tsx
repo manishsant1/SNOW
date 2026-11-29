@@ -4,6 +4,7 @@ import { hasRole, Role } from './api';
 import { useAuth } from './auth';
 import { AdminGroups, AdminUsers } from './pages/Admin';
 import { Login } from './pages/Login';
+import { Security } from './pages/Security';
 import { NotificationBell } from './components/NotificationBell';
 import { AdminRules } from './pages/AdminRules';
 import { AdminCatalog } from './pages/AdminCatalog';
@@ -87,6 +88,7 @@ function Shell({ area }: { area: 'portal' | 'workspace' }) {
             )}
             <NotificationBell />
             <ThemeToggle />
+            <Link to={area === 'portal' ? '/portal/security' : '/workspace/security'} className="rounded-md border border-border px-2.5 py-1.5 text-sm hover:bg-bg">Security</Link>
             <span className="hidden text-sm text-muted sm:inline">{user?.name} · {user?.role}</span>
             <button
               onClick={async () => { await logout(); nav('/login'); }}
@@ -140,6 +142,7 @@ export function App() {
           <Route path="/portal/catalog/:id" element={<PortalCatalogItem />} />
           <Route path="/portal/requests/:id" element={<RequestDetail area="portal" />} />
           <Route path="/portal/approvals" element={<Approvals />} />
+          <Route path="/portal/security" element={<Security />} />
         </Route>
       </Route>
       <Route element={<RequireRole min="AGENT" />}>
@@ -153,6 +156,7 @@ export function App() {
           <Route path="/workspace/tasks" element={<TaskList />} />
           <Route path="/workspace/tasks/:id" element={<TaskDetail />} />
           <Route path="/workspace/approvals" element={<Approvals />} />
+          <Route path="/workspace/security" element={<Security />} />
           <Route path="/workspace/admin/sla" element={<AdminSla />} />
           <Route element={<RequireRole min="MANAGER" />}>
             <Route path="/workspace/admin/rules" element={<AdminRules />} />

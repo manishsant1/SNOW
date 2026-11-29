@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { Module } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
@@ -7,6 +7,8 @@ import { IsBoolean, IsEmail, IsEnum, IsOptional, IsString, MinLength } from 'cla
 import { AuditService, diffObjects } from '../audit/audit.service';
 import { AuthUser, CurrentUser, MinRole } from '../common/auth.decorators';
 import { paged, PageQuery, skipTake } from '../common/pagination';
+import { AuthModule } from '../auth/auth.module';
+import { MfaService } from '../auth/mfa.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 class CreateUserDto {
@@ -30,13 +32,13 @@ class UserListQuery extends PageQuery {
   @IsOptional() @IsString() groupId?: string;
 }
 
-const select = { id: true, email: true, name: true, role: true, active: true, department: true, createdAt: true };
+const select = { id: true, email: true, name: true, role: true, active: true, department: true, createdAt: true, mfaEnabled: true };
 
 @ApiTags('users')
 @ApiBearerAuth()
 @Controller('users')
 export class UsersController {
-  constructor(private prisma: PrismaService, private audit: AuditService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService, private mfa: MfaService) {}
 
   @Get()
   @MinRole('AGENT')
@@ -96,7 +98,15 @@ export class UsersController {
     }
     return after;
   }
+
+  /** Clears a user's MFA (lost device and recovery codes) and signs them out everywhere. */
+  @Post(':id/mfa/reset')
+  @HttpCode(204)
+  @MinRole('ADMIN')
+  async resetMfa(@Param('id') id: string, @CurrentUser() actor: AuthUser) {
+    await this.mfa.adminReset(id, actor.id);
+  }
 }
 
-@Module({ controllers: [UsersController] })
+@Module({ imports: [AuthModule], controllers: [UsersController] })
 export class UsersModule {}

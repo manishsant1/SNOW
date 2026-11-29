@@ -61,3 +61,10 @@ Redeploy (from `C:\SNOW`, logged in with `az login`):
 App settings (set once, values not stored in the repo): `NODE_ENV`, `DATABASE_URL`, `DIRECT_URL`,
 `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `WEB_ORIGIN`. Startup command: `node dist/main`. Database migrations are
 applied separately with `npm run db:migrate` (the app does not migrate on start).
+
+## Two-step verification (MFA)
+
+Any user can turn on authenticator-app (TOTP) verification under **Security** in the header: scan a QR code, confirm a code, and save the
+10 one-time recovery codes. Admins can reset a locked-out user on the Users page. To make it mandatory for some roles, set
+`MFA_REQUIRED_ROLES=ADMIN,MANAGER` (they are asked to enrol at their next sign-in; old password-only sessions stop refreshing).
+Set `MFA_ENCRYPTION_KEY` in production to encrypt authenticator secrets with a key of your own.

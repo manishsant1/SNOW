@@ -16,6 +16,8 @@ const pages: Visit[] = [
   { name: 'portal: catalog', who: 'user', path: '/portal/catalog' },
   { name: 'portal: order form', who: 'user', path: '/portal/catalog', before: async (p) => { await p.getByRole('link', { name: /New laptop/ }).click(); await p.getByLabel('I also need a docking station').check(); } },
   { name: 'portal: approvals', who: 'manager', path: '/portal/approvals' },
+  { name: 'portal: security settings', who: 'user', path: '/portal/security' },
+  { name: 'portal: two-step setup', who: 'user', path: '/portal/security', before: async (p) => { await p.getByRole('button', { name: 'Turn on' }).click(); await p.getByRole('img', { name: /QR code/ }).waitFor(); } },
   { name: 'workspace: incident list', who: 'desk', path: '/workspace/incidents' },
   { name: 'workspace: incident form', who: 'desk', path: '/workspace/incidents', before: async (p) => { await p.getByRole('row').nth(1).getByRole('link').first().click(); await p.getByRole('heading', { name: /^INC/ }).waitFor(); } },
   { name: 'workspace: new incident', who: 'desk', path: '/workspace/incidents/new' },

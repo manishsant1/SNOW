@@ -18,12 +18,12 @@ Reports (Playwright HTML + traces, ZAP, Schemathesis, k6 summaries) are uploaded
 
 ## What each test layer covers
 
-- **Unit** (`apps/api/src/**/*.spec.ts`, 67): SLA maths, business hours and time zones, timer state machine, rule conditions,
-  form validation, approval/fulfillment planning, template rendering.
+- **Unit** (`apps/api/src/**/*.spec.ts`, 82 with the web components): SLA maths, business hours and time zones, timer state machine, rule conditions,
+  form validation, approval/fulfillment planning, template rendering, TOTP against the RFC 4226/6238 test vectors, secret encryption.
 - **Component** (`apps/web/src/**/*.test.tsx`, Vitest): dynamic form (conditional fields, errors, accessibility attributes),
   SLA badges and ranking, the client-side condition evaluator.
 - **API end-to-end** (`apps/api/test`, 57): login and permissions, incident lifecycle, SLA/rules/notifications, catalog and
-  approvals, and input hardening (regressions for crashes found by fuzzing).
+  approvals, input hardening (regressions for crashes found by fuzzing), and multi-factor authentication (replay, lockout, token confusion, recovery codes, enforcement, admin reset).
 - **Browser** (`e2e/tests`): sign-in and access control, the incident story across three roles, ordering/approving/fulfilling a
   request, rejection and cancellation, admin pages, dark mode, keyboard navigation, saved views, notifications, and
   **accessibility** (axe, WCAG 2.0/2.1 A and AA) on every main screen in light and dark mode.
