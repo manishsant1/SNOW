@@ -3,10 +3,12 @@ import { DomainEvent, EventBus } from '../events/event-bus';
 import { NotificationsService } from '../notifications/notifications.module';
 import { render } from '../notifications/render';
 import { PrismaService } from '../prisma/prisma.service';
+import { counter } from '../telemetry/telemetry';
 import { TasksService } from '../tasks/tasks.service';
 import { TERMINAL_STATES } from '../tasks/tasks.constants';
 import { Condition, evaluate, validateCondition } from './rules.evaluate';
 
+const ruleRuns = counter('itsm.rules.executions', 'Automation rule executions');
 export const TRIGGERS = ['task.created', 'task.updated', 'task.state_changed', 'task.commented', 'sla.warning', 'sla.breached'] as const;
 export const SETTABLE_FIELDS = ['category', 'impact', 'urgency', 'priority', 'assignmentGroupId', 'assignedToId'] as const;
 export const ACTION_TYPES = ['set_field', 'assign_group', 'assign_user', 'assign_least_loaded', 'notify', 'add_work_note', 'escalate'] as const;
@@ -113,6 +115,7 @@ export class RulesEngine {
         detail = String(err.message).slice(0, 500);
         this.log.error(`Rule "${rule.name}" failed on ${task.number}: ${detail}`);
       }
+      ruleRuns.add(1, { trigger: e.type, status });
       await this.prisma.ruleExecution.updateMany({ where: { ruleId: rule.id, eventId: e.id }, data: { status, detail } });
       task = (await this.loadTask(task.id)) ?? task;
     }

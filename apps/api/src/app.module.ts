@@ -13,6 +13,7 @@ import { EventsModule } from './events/event-bus';
 import { NotificationsModule } from './notifications/notifications.module';
 import { RulesModule } from './rules/rules.module';
 import { SlaModule } from './sla/sla.module';
+import { TelemetryModule } from './telemetry/telemetry.module';
 import { TasksModule } from './tasks/tasks.module';
 
 @Controller('health')
@@ -25,7 +26,7 @@ class HealthController {
 }
 
 @Module({
-  imports: [EventsModule, PrismaModule, TasksModule, SlaModule, NotificationsModule, RulesModule, CatalogModule, AuditModule, AuthModule, UsersModule, GroupsModule, AuditApiModule],
+  imports: [EventsModule, PrismaModule, TasksModule, SlaModule, NotificationsModule, RulesModule, CatalogModule, TelemetryModule, AuditModule, AuthModule, UsersModule, GroupsModule, AuditApiModule],
   controllers: [HealthController],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

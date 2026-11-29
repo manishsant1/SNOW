@@ -5,7 +5,10 @@ import { IsOptional, IsString, Length } from 'class-validator';
 import { AuthUser, CurrentUser, MinRole } from '../common/auth.decorators';
 import { paged, PageQuery, skipTake } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
+import { counter } from '../telemetry/telemetry';
 import { render } from './render';
+
+const sent = counter('itsm.notifications.sent', 'Notifications delivered');
 
 /** Email transport. The stub only logs; swap this class for SMTP/SES without touching callers. */
 @Injectable()
@@ -42,6 +45,7 @@ export class NotificationsService {
         if (t.channel === 'EMAIL') {
           try { await this.email.send(u.email, subject, body); status = 'sent'; } catch (e: any) { status = 'failed'; this.log.error(e.message); }
         }
+        sent.add(1, { channel: t.channel, status });
         await this.prisma.notification.create({
           data: { userId: u.id, templateKey: key, channel: t.channel, subject, body, status, taskId: task?.id, taskNumber: task?.number },
         });

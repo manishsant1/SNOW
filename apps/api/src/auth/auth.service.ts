@@ -4,7 +4,9 @@ import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { counter } from '../telemetry/telemetry';
 
+const logins = counter('itsm.auth.logins', 'Login attempts');
 const ACCESS_TTL = '15m';
 const REFRESH_TTL_MS = 7 * 24 * 3600 * 1000;
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -37,8 +39,10 @@ export class AuthService {
   async login(email: string, password: string) {
     const user = await this.prisma.user.findUnique({ where: { email: email.toLowerCase() } });
     if (!user || !user.active || !(await bcrypt.compare(password, user.passwordHash))) {
+      logins.add(1, { result: 'failure' });
       throw new UnauthorizedException('Invalid credentials');
     }
+    logins.add(1, { result: 'success' });
     await this.audit.record('User', user.id, 'login', user.id);
     return {
       user: this.publicUser(user),

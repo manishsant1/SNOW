@@ -1,6 +1,7 @@
 import { Global, Injectable, Logger, Module, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { counter } from '../telemetry/telemetry';
 
 export interface DomainEvent<P = any> {
   id: string;
@@ -10,6 +11,7 @@ export interface DomainEvent<P = any> {
 }
 export type Handler = (e: DomainEvent) => Promise<void>;
 
+const eventFailures = counter('itsm.outbox.handler_failures', 'Event handler failures (retried)');
 const MAX_ATTEMPTS = 5;
 const RECLAIM_AFTER_MS = 60_000;
 
@@ -94,6 +96,7 @@ export class EventBus implements OnModuleInit, OnModuleDestroy {
           for (const h of this.handlers.get(next.type) ?? []) await h(ev);
           await this.prisma.outboxEvent.update({ where: { id: next.id }, data: { processedAt: new Date(), lastError: null } });
         } catch (e: any) {
+          eventFailures.add(1, { type: next.type });
           this.log.error(`${next.type} ${next.id} failed: ${e.message}`);
           await this.prisma.outboxEvent.update({ where: { id: next.id }, data: { claimedAt: null, lastError: String(e.message).slice(0, 500) } });
         }

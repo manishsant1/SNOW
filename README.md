@@ -42,3 +42,22 @@ docker compose --profile localdb up --build    # + local Postgres (point .env at
 npm run test -w apps/api                 # unit
 npm run test:e2e -w apps/api             # e2e (uses the configured database)
 ```
+
+## Azure deployment
+
+Live at **https://snow-itsm.azurewebsites.net** (App Service on Linux, B1, West US 2; resource group `snow-itsm-rg`,
+plan `snow-itsm-plan`). One process: the NestJS API also serves the built web app from `public/`.
+It uses the same Neon database as local development.
+
+Redeploy (from `C:\SNOW`, logged in with `az login`):
+
+1. `cd apps/web && npx vite build`, then `cd ../api && npx nest build`
+2. Assemble a folder with `dist/` (api build), `public/` (web build), `prisma/` (schema + migrations) and a
+   `package.json` with only the API's `dependencies`; run `npm install --omit=dev` in it, then
+   `prisma generate --schema prisma/schema.prisma` (the schema already targets `debian-openssl-3.0.x`).
+3. Zip it with the Windows zip tool (`C:\Windows\System32\tar.exe -a -c -f app.zip ...`; Git Bash `tar` writes a fake zip)
+   and `az webapp deploy -n snow-itsm -g snow-itsm-rg --src-path app.zip --type zip`.
+
+App settings (set once, values not stored in the repo): `NODE_ENV`, `DATABASE_URL`, `DIRECT_URL`,
+`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `WEB_ORIGIN`. Startup command: `node dist/main`. Database migrations are
+applied separately with `npm run db:migrate` (the app does not migrate on start).
