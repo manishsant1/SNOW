@@ -12,6 +12,8 @@ import { AppModule } from './app.module';
 import { NoNullBytesPipe } from './common/null-byte.pipe';
 
 const isProd = () => process.env.NODE_ENV === 'production';
+/** The browser origin allowed to call the API with credentials (same default as CORS below). */
+const webOrigin = () => process.env.WEB_ORIGIN || 'http://localhost:5173';
 /** The interactive API docs expose the whole API surface: on in development, off in production unless ENABLE_API_DOCS=1. */
 const docsEnabled = () => !isProd() || process.env.ENABLE_API_DOCS === '1';
 
@@ -49,7 +51,7 @@ function sameSiteOnly(req: any, res: any, next: () => void) {
     const origin: string | undefined = req.headers.origin;
     let sameSite = req.headers['sec-fetch-site'] !== 'cross-site';
     if (origin) {
-      try { sameSite = sameSite && (origin === process.env.WEB_ORIGIN || new URL(origin).host === req.headers.host); } catch { sameSite = false; }
+      try { sameSite = sameSite && (origin === webOrigin() || new URL(origin).host === req.headers.host); } catch { sameSite = false; }
     }
     if (!sameSite) return res.status(403).json({ statusCode: 403, message: 'Cross-site request refused' });
   }
@@ -65,7 +67,7 @@ export async function configure(app: any) {
   app.use(sameSiteOnly);
   app.use(cookieParser());
   app.useGlobalPipes(new NoNullBytesPipe(), new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
-  app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:5173', credentials: true });
+  app.enableCors({ origin: webOrigin(), credentials: true });
 }
 
 async function bootstrap() {

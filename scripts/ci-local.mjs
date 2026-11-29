@@ -9,7 +9,8 @@ import { existsSync } from 'node:fs';
 const PORT = 54329;
 const URL = `postgresql://itsm:itsm@localhost:${PORT}/itsm`;
 const env = { ...process.env, DATABASE_URL: URL, DIRECT_URL: URL, JWT_ACCESS_SECRET: 'ci-access', JWT_REFRESH_SECRET: 'ci-refresh', CI: '' };
-delete env.OTEL_EXPORTER_OTLP_ENDPOINT; // never export metrics from tests
+env.OTEL_EXPORTER_OTLP_ENDPOINT = ''; // never export metrics from tests (an empty value stops dotenv re-reading it from apps/api/.env)
+env.WEB_ORIGIN = ''; // tests must not depend on values in a developer's local .env
 
 const wanted = new Set(process.argv.slice(2));
 const want = (s) => wanted.size === 0 || wanted.has(s);
