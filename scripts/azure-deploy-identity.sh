@@ -6,7 +6,7 @@
 #
 # What it creates:
 #   - an Entra ID app registration + service principal ("snow-itsm-github-deploy")
-#   - a federated credential that trusts ONLY GitHub runs of this repo's "production" environment
+#   - federated credentials that trust ONLY GitHub runs of this repo's "production" environment
 #   - the "Website Contributor" role on this ONE web app (nothing else in the subscription)
 # It prints the three non-secret IDs the workflow needs. Revoke access any time by deleting the app registration.
 set -euo pipefail
@@ -31,18 +31,28 @@ else
 fi
 az ad sp show --id "$APP_ID" >/dev/null 2>&1 || az ad sp create --id "$APP_ID" >/dev/null
 
-CRED="github-$ENVIRONMENT"
-if [ -z "$(az ad app federated-credential list --id "$APP_ID" --query "[?name=='$CRED'].name" -o tsv)" ]; then
+# GitHub signs its tokens with the plain repository name or, for newer repositories, with the permanent numeric IDs of the
+# owner and the repository. Trust both forms of THIS repository and environment (nothing broader).
+add_trust() { # <credential name> <subject>
+  if [ -n "$(az ad app federated-credential list --id "$APP_ID" --query "[?name=='$1'].name" -o tsv)" ]; then
+    echo "trust already present: $1"
+    return
+  fi
   FILE=$(mktemp)
-  cat > "$FILE" <<JSON
-{ "name": "$CRED", "issuer": "https://token.actions.githubusercontent.com",
-  "subject": "repo:$REPO:environment:$ENVIRONMENT", "audiences": ["api://AzureADTokenExchange"] }
-JSON
-  az ad app federated-credential create --id "$APP_ID" --parameters "@$FILE" >/dev/null
+  printf '{ "name": "%s", "issuer": "https://token.actions.githubusercontent.com", "subject": "%s", "audiences": ["api://AzureADTokenExchange"] }' "$1" "$2" > "$FILE"
+  WINFILE=$(cygpath -w "$FILE" 2>/dev/null || echo "$FILE") # az is a Windows program under Git Bash
+  az ad app federated-credential create --id "$APP_ID" --parameters "@$WINFILE" >/dev/null
   rm -f "$FILE"
-  echo "trust added: only GitHub runs of $REPO in the '$ENVIRONMENT' environment"
+  echo "trust added: $2"
+}
+
+add_trust "github-$ENVIRONMENT" "repo:$REPO:environment:$ENVIRONMENT"
+IDS=$(curl -fsS "https://api.github.com/repos/$REPO" | node -pe "const r=JSON.parse(require('fs').readFileSync(0,'utf8'));r.owner.id+' '+r.id" 2>/dev/null || true)
+if [ -n "$IDS" ]; then
+  OWNER_ID="${IDS% *}"; REPO_ID="${IDS#* }"
+  add_trust "github-$ENVIRONMENT-ids" "repo:${REPO%%/*}@$OWNER_ID/${REPO##*/}@$REPO_ID:environment:$ENVIRONMENT"
 else
-  echo "federated credential $CRED already exists"
+  echo "note: could not read the numeric repository IDs from GitHub, so only the name-based trust was added"
 fi
 
 granted() { [ -n "$(az role assignment list --assignee "$APP_ID" --scope "$SCOPE" --query "[?roleDefinitionName=='Website Contributor'].id" -o tsv 2>/dev/null)" ]; }
