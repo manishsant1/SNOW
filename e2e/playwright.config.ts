@@ -19,7 +19,12 @@ export default defineConfig({
   workers: 1,
   retries: CI ? 1 : 0,
   forbidOnly: CI,
-  reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }], ['junit', { outputFile: 'results/junit.xml' }]],
+  reporter: [
+    ['list'],
+    ['html', { open: 'never', outputFolder: 'playwright-report' }],
+    ['junit', { outputFile: 'results/junit.xml' }],
+    ...(CI ? ([['github']] as const) : []), // failures appear as annotations on the GitHub run
+  ],
   globalTeardown: './support/teardown.ts',
   use: {
     baseURL,

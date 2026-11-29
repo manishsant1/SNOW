@@ -77,7 +77,7 @@ jobs:
       - uses: ./.github/actions/setup-app
         with: { database: "true" }
       - name: Run API e2e tests
-        run: npm run test:e2e -w apps/api
+        run: npm run test:e2e -w apps/api -- --reporters=default --reporters=github-actions # failures become annotations
 
   # 4. Browser tests: user journeys and accessibility (axe, WCAG 2 A/AA, light and dark)
   ui-e2e:

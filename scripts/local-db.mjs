@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 const port = Number(process.env.LOCAL_DB_PORT ?? 54329);
 const dir = mkdtempSync(join(tmpdir(), 'itsm-pg-'));
-const pg = new EmbeddedPostgres({ databaseDir: dir, user: 'itsm', password: 'itsm', port, persistent: false, initdbFlags: ['--encoding=UTF8', '--locale=C'] });
+const pg = new EmbeddedPostgres({ databaseDir: dir, user: 'itsm', password: 'itsm', port, persistent: false, initdbFlags: (process.env.LOCAL_DB_INITDB_FLAGS ?? '--encoding=UTF8 --locale=C').split(' ') });
 
 await pg.initialise();
 await pg.start();
