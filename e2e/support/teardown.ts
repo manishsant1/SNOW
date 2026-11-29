@@ -1,5 +1,3 @@
-import { PrismaClient } from '@prisma/client';
-
 /**
  * Removes what the UI tests created, so a shared/long-lived database stays clean. Everything the tests
  * create belongs to the reserved test user (user3) or has a "PW " title. Skipped for remote runs
@@ -7,6 +5,8 @@ import { PrismaClient } from '@prisma/client';
  */
 export default async function globalTeardown() {
   if (!process.env.DATABASE_URL || process.env.BASE_URL) return;
+  // Loaded only when needed: read-only runs against a remote site (the production monitor, the post-deploy check) have no generated client.
+  const { PrismaClient } = await import('@prisma/client');
   const since = new Date(Date.now() - 60 * 60_000); // only what this run could have made
   const prisma = new PrismaClient();
   try {
