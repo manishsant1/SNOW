@@ -32,7 +32,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U itsm" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-app
         with: { database: "true", build: "true" }
       - name: Start the app and sample its memory every 30 s
@@ -51,7 +51,7 @@ jobs:
       - name: Check for memory growth
         if: ${{ !cancelled() }}
         run: node perf/check-memory.mjs rss.csv
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: soak-results

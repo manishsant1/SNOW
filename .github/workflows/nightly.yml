@@ -34,14 +34,14 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U itsm" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-app
         with: { database: "true", build: "true" }
       - name: Start the app
         run: |
           PORT=3300 NODE_ENV=production AUTH_RATE_LIMIT=100000 ENABLE_API_DOCS=1 node apps/api/dist/main > app.log 2>&1 &
           for i in $(seq 1 40); do curl -sf localhost:3300/api/v1/health && break || sleep 2; done
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - run: pip install schemathesis
       - name: Fuzz the API as an administrator
@@ -54,7 +54,7 @@ jobs:
             --checks not_a_server_error --max-examples 50 \
             --exclude-path-regex '^/api/v1/(auth|users/\{id\})' --exclude-method DELETE \
             --report junit --report-dir schemathesis-report
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with: { name: schemathesis-report, path: schemathesis-report, retention-days: 14 }
       - name: Show app log on failure
@@ -74,7 +74,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U itsm" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-app
         with: { database: "true", build: "true" }
       - name: Start the app
@@ -99,7 +99,7 @@ jobs:
                 -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Authorization \
                 -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement='Bearer $TOKEN'" \
             -O http://localhost:3300
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with: { name: zap-reports, path: zap/*.html, retention-days: 14 }
 
@@ -116,7 +116,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U itsm" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-app
         with: { database: "true", build: "true" }
       - name: Start the app
@@ -127,7 +127,7 @@ jobs:
       - name: Load (nightly profile)
         env: { ALLOW_WRITES: "1", PROFILE: nightly }
         run: k6 run --summary-export=perf-summary.json perf/load.js
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with: { name: perf-nightly-summary, path: perf-summary.json, retention-days: 30 }
 
@@ -144,7 +144,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U itsm" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-app
         with: { database: "true", build: "true" }
       - run: npx playwright install --with-deps firefox webkit
@@ -153,7 +153,7 @@ jobs:
         env: { ALL_BROWSERS: "1" }
         run: npx playwright test --project=firefox --project=webkit --grep-invert "accessibility"
         working-directory: e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: cross-browser-report
@@ -168,9 +168,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Scan the repository
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           severity: HIGH,CRITICAL
@@ -180,7 +180,7 @@ jobs:
         run: docker build -f apps/api/Dockerfile -t itsm-api:scan .
         continue-on-error: true # the Dockerfile is not yet exercised anywhere else; report, do not block
       - name: Scan the API image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         continue-on-error: true
         with:
           image-ref: itsm-api:scan

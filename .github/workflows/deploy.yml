@@ -36,8 +36,8 @@ jobs:
       contents: read
       actions: read # to download the package from the other run
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: release-package
           path: release
