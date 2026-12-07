@@ -1,5 +1,5 @@
 # API image. Build context is the repository root:  docker build -f apps/api/Dockerfile .
-FROM node:22-alpine
+FROM node:25-alpine
 WORKDIR /app
 # manifests first, so dependency installation is cached until they change (every workspace listed in the lockfile must be present)
 COPY package.json package-lock.json ./
